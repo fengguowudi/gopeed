@@ -191,6 +191,7 @@ type connection struct {
 	speed             int64 // bytes per second
 	lastSpeedCheck    int64 // timestamp in nanoseconds
 	lastSpeedDownload int64 // bytes downloaded at last check
+	requestLatency    time.Duration
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -1802,13 +1803,15 @@ func (f *Fetcher) downloadChunkOnce(conn *connection, client *http.Client, buf [
 	defer resp.Body.Close()
 
 	// Record successful connection time for adaptive timeout
-	f.updateMaxConnTime(time.Since(connStartTime))
+	latency := time.Since(connStartTime)
+	f.updateMaxConnTime(latency)
 
 	f.connMu.Lock()
 	conn.State = connDownloading
 	conn.lastSpeedCheck = time.Now().UnixNano()
 	conn.lastSpeedDownload = conn.Downloaded
 	conn.speed = 0
+	conn.requestLatency = latency
 	conn.failed = false
 	conn.retryTimes = 0
 	f.connMu.Unlock()
@@ -1975,7 +1978,13 @@ func (f *Fetcher) completeFromResolveFallback(conn *connection) (bool, error) {
 	}
 	knownSize := f.hasKnownSize()
 	if f.prefetchErr != nil || (knownSize && f.prefetchSize.Load() != f.meta.Res.Size) {
-		f.cleanupPrefetchFile()
+		// The first Range starts after this prefix, which is still only in the
+		// temporary file. Keep it until a valid retry takes over or Pause copies it.
+		if f.meta.Res.Range && f.prefetchSize.Load() > 0 && (!knownSize || f.prefetchSize.Load() < f.meta.Res.Size) {
+			f.resolveFallback.Store(true)
+		} else {
+			f.cleanupPrefetchFile()
+		}
 		return false, nil
 	}
 
@@ -2381,7 +2390,8 @@ func (f *Fetcher) helpOtherConnection(helper *connection) bool {
 	f.connMu.Lock()
 	defer f.connMu.Unlock()
 
-	latency := time.Duration(f.maxConnTime.Load())
+	// A slow Resolve can inflate the retry timeout long after Range requests recover.
+	latency := helper.requestLatency
 	var target *connection
 	var take int64
 	var longest float64
@@ -2915,21 +2925,20 @@ func (f *Fetcher) averageConnectionTotal(connectionCount int) int64 {
 }
 
 func (f *Fetcher) Progress() fetcher.Progress {
-	p := make(fetcher.Progress, 0)
-
-	total := int64(0)
-	if f.resolveConn != nil {
-		total += f.resolveConn.Downloaded
-	}
-
 	f.connMu.Lock()
+	defer f.connMu.Unlock()
+
+	var total int64
+	if f.resolveConn != nil {
+		total = f.resolveConn.Downloaded
+	} else if len(f.connections) == 0 {
+		// A complete prefetch finishes without creating a download worker.
+		total = f.resolveDataPos.Load()
+	}
 	for _, conn := range f.connections {
 		total += f.downloadedLocked(conn)
 	}
-	f.connMu.Unlock()
-
-	p = append(p, total)
-	return p
+	return fetcher.Progress{total}
 }
 
 func (f *Fetcher) Wait() error {

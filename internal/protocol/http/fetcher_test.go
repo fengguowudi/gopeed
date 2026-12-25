@@ -2109,10 +2109,40 @@ func TestFetcher_DownloadPost(t *testing.T) {
 }
 
 func TestFetcher_DownloadRetry(t *testing.T) {
-	listener := test.StartTestRetryServer()
-	defer listener.Close()
-
-	downloadNormal(listener, 1, t)
+	const cut = 64*1024 + 123
+	data := testPayload(256 * 1024)
+	var requests atomic.Int32
+	server := httptest.NewServer(gohttp.HandlerFunc(func(w gohttp.ResponseWriter, r *gohttp.Request) {
+		switch requests.Add(1) {
+		case 1:
+			// End the initial response early to force a retry at a non-aligned offset.
+			w.Header().Set("Accept-Ranges", "bytes")
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			_, _ = w.Write(data[:cut])
+		case 2:
+			w.WriteHeader(gohttp.StatusServiceUnavailable)
+		default:
+			if got := rangeStart(r); got != cut {
+				t.Errorf("resume offset = %d, want %d", got, cut)
+			}
+			serveRangeContent(w, r, data)
+		}
+	}))
+	defer server.Close()
+	f := newRetryFetcher(t, fastRetryUnit, 2)
+	defer f.Close()
+	f.Meta().Opts = &base.Options{Path: t.TempDir(), Name: "file.bin", Extra: &http.OptsExtra{Connections: 1}}
+	if err := f.Resolve(&base.Request{URL: server.URL + "/file.bin"}); err != nil {
+		t.Fatal(err)
+	}
+	waitForCondition(t, "prefetch cutoff", func() bool { return f.prefetchSize.Load() == cut })
+	if err := f.Start(); err != nil {
+		t.Fatal(err)
+	}
+	assertDownloaded(t, f, data)
+	if requests.Load() != 3 || f.Progress().TotalDownloaded() != int64(len(data)) {
+		t.Fatal("expected a complete download after one failed Range request")
+	}
 }
 
 func TestFetcher_DownloadError(t *testing.T) {
@@ -2447,6 +2477,9 @@ func TestFetcher_StatsExposesCompletedResolvePrefetch(t *testing.T) {
 	connection := stats.Connections[0]
 	if connection.Downloaded != 100 || connection.Total != 100 || !connection.Completed {
 		t.Fatalf("unexpected prefetch connection: %+v", connection)
+	}
+	if got := fetcher.Progress().TotalDownloaded(); got != connection.Downloaded {
+		t.Fatalf("progress = %d, want %d prefetched bytes", got, connection.Downloaded)
 	}
 }
 

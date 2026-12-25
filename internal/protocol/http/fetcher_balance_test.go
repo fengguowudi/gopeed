@@ -53,6 +53,24 @@ func TestHelpLongestRange(t *testing.T) {
 	}
 }
 
+func TestHelpUsesRecentRequestLatency(t *testing.T) {
+	const mb = 1 << 20
+	owner := &connection{State: connDownloading, Chunk: newChunk(0, 2*mb-1), speed: mb}
+	helper := &connection{speed: 4 * mb, requestLatency: 2 * time.Second}
+	f := &Fetcher{connections: []*connection{owner, helper}}
+	f.maxConnTime.Store(int64(2 * time.Second))
+	if f.helpOtherConnection(helper) {
+		t.Fatal("a slow helper would arrive too late")
+	}
+	helper.requestLatency = 125 * time.Millisecond
+	if !f.helpOtherConnection(helper) || helper.Chunk.remain() != 3*mb/2 {
+		t.Fatal("an earlier slow request must not prevent a 1.5 MiB handoff after recovery")
+	}
+	if time.Duration(f.maxConnTime.Load()) != 2*time.Second {
+		t.Fatal("handoff changed the fast-fail timeout estimate")
+	}
+}
+
 // A helper can take the tail while the original request is in flight. Once the
 // writer reaches the new boundary it must not wait for a byte from that tail.
 func TestSplitAtReadBoundary(t *testing.T) {

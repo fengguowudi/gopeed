@@ -251,27 +251,6 @@ func StartTestHostHeaderServer() net.Listener {
 	})
 }
 
-func StartTestRetryServer() net.Listener {
-	counter := 0
-	return startTestServer(func(sl *shutdownListener) http.Handler {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/"+BuildName, func(writer http.ResponseWriter, request *http.Request) {
-			counter++
-			if counter != 1 && counter < 2 {
-				writer.WriteHeader(500)
-				return
-			}
-			file, err := os.Open(BuildFile)
-			if err != nil {
-				panic(err)
-			}
-			defer file.Close()
-			io.Copy(writer, file)
-		})
-		return mux
-	})
-}
-
 func StartTestPostServer() net.Listener {
 	return startTestServer(func(sl *shutdownListener) http.Handler {
 		mux := http.NewServeMux()
