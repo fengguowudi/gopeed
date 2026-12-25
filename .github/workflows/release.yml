@@ -1,42 +1,515 @@
-name: release
+name: Desktop release
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - "bind/**"
-      - "cmd/**"
-      - "internal/**"
-      - "pkg/**"
-      - "ui/**"
-      - ".github/workflows/release.yml"
-      - ".github/release-drafter.yml"
-      - "go.mod"
-      - "go.sum"
-      - "Dockerfile"
-
-env:
-  GO_VERSION: "1.27.4"
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Create the stable tag and release from main after all checks pass
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.27.4'
+  FLUTTER_VERSION: '3.41.6'
 
 jobs:
-  release:
+  get-release:
     runs-on: ubuntu-latest
     outputs:
-      tag_name: ${{ steps.create_release.outputs.tag_name }}
-      upload_url: ${{ steps.create_release.outputs.upload_url }}
-
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v3.7.0
+      - uses: actions/checkout@v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        run: |
+          set -euo pipefail
+          version=$(awk '/^version:/ {split($2,v,"[+]");print v[1]}' ui/flutter/pubspec.yaml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ $GITHUB_REF_NAME == "v$version" ]]
+            git merge-base --is-ancestor HEAD origin/main
+          else
+            [[ $GITHUB_REF == refs/heads/main ]]
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: get-release
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
       - uses: actions/setup-go@v5.6.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - uses: release-drafter/release-drafter@v5.25.0
-        id: create_release
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: HTTP and updater tests
+        run: |
+          go test -tags nosqlite -count=1 ./internal/protocol/http ./pkg/protocol/http ./cmd/updater
+          go test -tags nosqlite -race -run 'Test(SplitAtReadBoundary|StealSize|HelpLongestRange|HelpUsesRecentRequestLatency|Fetcher_(DownloadRetry|StatsExposesCompletedResolvePrefetch|ChunkSplitDuringInFlightWrite))$' ./internal/protocol/http
+      - name: Flutter checks
+        working-directory: ui/flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+          flutter analyze --no-pub
+          flutter test --no-pub --concurrency=4
+
+  build-windows:
+    needs: [get-release]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            os: windows-11-arm
+            llvm_ver: "20251202" # Only ARM64
+            flutter_channel: "main"
+            flutter_version: "7e1c8868"
+          - arch: amd64
+            os: windows-2022
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - name: Enable long paths for flutter main branch checks
+        run: |
+          git config --global core.longpaths true
+
+      # Install LLVM environment only on ARM64
+      - name: Install llvm-mingw-ucrt-aarch64 (ARM64 only)
+        if: matrix.arch == 'arm64'
+        run: |
+          $ver = "${{ matrix.llvm_ver }}"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$ver/llvm-mingw-$ver-ucrt-aarch64.zip"
+          $zip = "$env:RUNNER_TEMP\\llvm.zip"
+          $extract = "$env:RUNNER_TEMP\\extract"
+          $target = "C:\\clangarm64"
+
+          curl -L $url -o $zip
+          rm -r -fo $extract,$target -ea Ignore
+          mkdir $extract | Out-Null
+
+          tar -xf $zip -C $extract
+          mv (Get-ChildItem $extract)[0].FullName $target
+
+          $b = "$target\\bin"
+          "CC=$b\\clang.exe"        >> $env:GITHUB_ENV
+          "CXX=$b\\clang++.exe"     >> $env:GITHUB_ENV
+          "CLANGARM64_BIN=$b"       >> $env:GITHUB_ENV
+          "CGO_ENABLED=1"           >> $env:GITHUB_ENV
+          "CLANGARM64_ROOT=$target" >> $env:GITHUB_ENV
+          $b >> $env:GITHUB_PATH
+
+      - uses: actions/setup-go@v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Ensure unzip is available for Flutter
+        if: matrix.os == 'windows-2022'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip --yes --no-progress
+          fi
+          unzip -v
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: ${{ matrix.flutter_channel || 'stable' }}
+          flutter-version: ${{ matrix.flutter_version || env.FLUTTER_VERSION }}
+      - name: Build
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.get-release.outputs.version }}
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/raw/main/Files/Languages/ChineseSimplified.isl" -OutFile "ChineseSimplified.isl"
+          Copy-Item ChineseSimplified.isl "C:\Program Files (x86)\Inno Setup 6\Languages\" -Force
+
+          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$env:VERSION" -buildmode=c-shared -o ui/flutter/windows/libgopeed.dll github.com/GopeedLab/gopeed/bind/desktop
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/host.exe github.com/GopeedLab/gopeed/cmd/host
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater.exe github.com/GopeedLab/gopeed/cmd/updater
+          cd ui/flutter
+          $TAG = "v$env:VERSION"
+          flutter build windows --release --dart-define=UPDATE_CHANNEL=windowsPortable
+          $system = "C:\Windows\System32"
+          if ("${{ matrix.arch }}" -eq "amd64") {
+              # for amd64
+              $release = "build\windows\x64\runner\Release\"
+              # Use the same toolchain as cgo instead of Git's bundled DLLs.
+              $cc = (Get-Command -Name (go env CC) -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+              foreach ($dll in @("libstdc++-6.dll", "libgcc_s_seh-1.dll", "libwinpthread-1.dll")) {
+                  $runtimePath = [string](& $cc "-print-file-name=$dll")
+                  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runtimePath)) {
+                      throw "Failed to locate $dll using $cc"
+                  }
+                  $runtimePath = $runtimePath.Trim()
+                  # Some MinGW distributions keep runtime DLLs beside gcc.exe.
+                  if ($runtimePath -eq $dll) {
+                      $runtimePath = Join-Path (Split-Path -Parent $cc) $dll
+                  }
+                  if (!(Test-Path -LiteralPath $runtimePath -PathType Leaf)) {
+                      throw "MinGW runtime $dll was not found by $cc (reported path: $runtimePath)"
+                  }
+                  Write-Host "Copying MinGW runtime: $runtimePath"
+                  Copy-Item -LiteralPath $runtimePath -Destination $release
+              }
+          } else {
+              # for ARM64
+              $release = "build\windows\arm64\runner\Release\"
+              $mingw = "$env:CLANGARM64_ROOT\aarch64-w64-mingw32\bin"
+              cp $mingw\libc++.dll $release
+              cp $mingw\libunwind.dll $release
+              cp $mingw\libwinpthread-1.dll $release
+          }
+          cp $system\msvcp140.dll $release
+          cp $system\vcruntime140.dll $release
+          cp $system\vcruntime140_1.dll $release
+          cp ..\..\LICENSE $release
+
+          New-Item -Path build\windows\Output -ItemType Directory
+          Compress-Archive -Path "$release*" -DestinationPath "build\windows\Output\Gopeed-$TAG-windows-${{ matrix.arch }}-portable.zip"
+
+          flutter build windows --release --dart-define=UPDATE_CHANNEL=windowsInstaller
+          cd build/windows
+          echo @"
+          ; Script generated by the Inno Setup Script Wizard.
+          ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
+
+          #define MyAppName "Gopeed"
+          #define MyAppVersion "$env:VERSION"
+          #define MyAppPublisher "fengguowudi"
+          #define MyAppURL "https://github.com/fengguowudi/gopeed"
+          #define MyAppExeName "gopeed.exe"
+
+          [Setup]
+          ; NOTE: The value of AppId uniquely identifies this application. Do not use the same AppId value in installers for other applications.
+          ; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)
+          AppId={{5960F34D-1E42-402C-8C85-DE2FF24CBAE4}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          ;AppVerName={#MyAppName} {#MyAppVersion}
+          AppPublisher={#MyAppPublisher}
+          AppPublisherURL={#MyAppURL}
+          AppSupportURL={#MyAppURL}
+          AppUpdatesURL={#MyAppURL}
+          DefaultDirName={autopf}\gopeed
+          DisableProgramGroupPage=yes
+          LicenseFile=..\..\..\..\LICENSE
+          ; Remove the following line to run in administrative install mode (install for all users.)
+          PrivilegesRequired=lowest
+          OutputBaseFilename=gopeed
+          SetupIconFile=..\..\assets\icon\icon.ico
+          UninstallDisplayIcon={app}\{#MyAppExeName}
+          Compression=lzma
+          SolidCompression=yes
+          WizardStyle=modern
+          LanguageDetectionMethod=uilanguage
+          ShowLanguageDialog=yes
+          CloseApplications=force
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+          [Files]
+          Source: ".\${{ matrix.arch == 'amd64' && 'x64' || 'arm64' }}\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs;
+          ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
+
+          [Icons]
+          Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+          "@ > setup.iss
+          iscc.exe setup.iss
+          mv "Output\gopeed.exe" "Output\Gopeed-$TAG-windows-${{ matrix.arch }}.exe"
+          Compress-Archive -Path "Output\Gopeed-$TAG-windows-${{ matrix.arch }}.exe" -DestinationPath "Output\Gopeed-$TAG-windows-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-windows-${{ matrix.arch }}
+          path: ui/flutter/build/windows/Output/Gopeed-*
+          if-no-files-found: error
+  build-macos-amd64-lib:
+    runs-on: macos-15-intel
+    needs: [get-release]
+    permissions:
+      contents: read
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CGO_CFLAGS: "-O2 -g -mmacosx-version-min=13.0"
+      CGO_CXXFLAGS: "-O2 -g -mmacosx-version-min=13.0"
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build
+        env:
+          VERSION: ${{ needs.get-release.outputs.version }}
+        run: |
+          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o libgopeed.dylib github.com/GopeedLab/gopeed/bind/desktop
+          go build -ldflags="-w -s" github.com/GopeedLab/gopeed/cmd/host
+          go build -ldflags="-w -s" github.com/GopeedLab/gopeed/cmd/updater
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: macos-amd64-lib
+          path: |
+            libgopeed.dylib
+            host
+            updater
+  build-macos:
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.get-release.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CGO_CFLAGS: "-O2 -g -mmacosx-version-min=13.0"
+      CGO_CXXFLAGS: "-O2 -g -mmacosx-version-min=13.0"
+    strategy:
+      matrix:
+        channel: [arm64, amd64, universal]
+    needs: [get-release, build-macos-amd64-lib]
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: macos-amd64-lib
+          path: ui/flutter/lib-amd64
+      - if: ${{ matrix.channel == 'arm64' }}
+        name: Build Arm64 Libraries
+        run: |
+          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o ui/flutter/macos/Frameworks/libgopeed.dylib github.com/GopeedLab/gopeed/bind/desktop
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/host github.com/GopeedLab/gopeed/cmd/host
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater github.com/GopeedLab/gopeed/cmd/updater
+      - if: ${{ matrix.channel == 'amd64' }}
+        name: Build Amd64 Libraries
+        run: |
+          mkdir -p ui/flutter/macos/Frameworks
+
+          cp ui/flutter/lib-amd64/libgopeed.dylib ui/flutter/macos/Frameworks/libgopeed.dylib
+          cp ui/flutter/lib-amd64/host ui/flutter/assets/exec/host
+          cp ui/flutter/lib-amd64/updater ui/flutter/assets/exec/updater
+      - if: ${{ matrix.channel == 'universal' }}
+        name: Build Universal Libraries
+        run: |
+          mkdir -p ui/flutter/macos/Frameworks
+
+          # arm64 lib
+          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o ui/flutter/.temp/libgopeed.dylib.arm64 github.com/GopeedLab/gopeed/bind/desktop
+          go build -ldflags="-w -s" -o ui/flutter/.temp/host.arm64 github.com/GopeedLab/gopeed/cmd/host
+          go build -ldflags="-w -s" -o ui/flutter/.temp/updater.arm64 github.com/GopeedLab/gopeed/cmd/updater
+
+          # amd64 lib
+          cp ui/flutter/lib-amd64/libgopeed.dylib ui/flutter/.temp/libgopeed.dylib.amd64
+          cp ui/flutter/lib-amd64/host ui/flutter/.temp/host.amd64
+          cp ui/flutter/lib-amd64/updater ui/flutter/.temp/updater.amd64
+
+          # universal lib
+          lipo -create -output ui/flutter/macos/Frameworks/libgopeed.dylib ui/flutter/.temp/libgopeed.dylib.arm64 ui/flutter/.temp/libgopeed.dylib.amd64
+          lipo -create -output ui/flutter/assets/exec/host ui/flutter/.temp/host.arm64 ui/flutter/.temp/host.amd64
+          lipo -create -output ui/flutter/assets/exec/updater ui/flutter/.temp/updater.arm64 ui/flutter/.temp/updater.amd64
+      - name: Build
+        run: |
+          cd ui/flutter
+          flutter build macos --release --dart-define=UPDATE_CHANNEL=macosDmg
+          cd build/macos/Build/Products/Release
+          mkdir dist image
+          mv Gopeed.app image/
+          ln -s /Applications image/Applications
+          cp "$GITHUB_WORKSPACE/LICENSE" image/
+          suffix="-${{ matrix.channel }}"
+          if [[ "$suffix" == -universal ]]; then suffix=''; fi
+          hdiutil create -volname Gopeed -srcfolder image -format UDZO "dist/Gopeed-v$VERSION-macos$suffix.dmg"
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-macos-${{ matrix.channel }}
+          path: ui/flutter/build/macos/Build/Products/Release/dist/*.dmg
+          if-no-files-found: error
+  build-linux:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    needs: [get-release]
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: ${{ matrix.os == 'ubuntu-22.04-arm' && 'main' || 'stable' }}
+      - run: |
+          sudo apt update -y
+          sudo apt install -y ninja-build libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-1 libayatana-appindicator3-dev rpm patchelf libfuse2 locate libkeybinder-3.0-dev
+          arch=$(uname -m)
+          wget -O appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${arch}.AppImage"
+          chmod +x appimagetool
+          sudo mv appimagetool /usr/local/bin/
+      - name: Build
+        env:
+          VERSION: ${{ needs.get-release.outputs.version }}
+        run: |
+          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o ui/flutter/linux/bundle/lib/libgopeed.so github.com/GopeedLab/gopeed/bind/desktop
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/host github.com/GopeedLab/gopeed/cmd/host
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater github.com/GopeedLab/gopeed/cmd/updater
+
+          cd ui/flutter
+
+          RPM_ARCH=$(uname -m)
+          mkdir -p linux/packaging/rpm
+          cat << EOF > linux/packaging/rpm/make_config.yaml
+          display_name: Gopeed
+          icon: assets/icon/icon.svg
+          summary: High speed downloader.
+          description: A high speed downloader that supports all platforms.
+          group: Applications/Internet
+          license: GPL-3.0
+          url: https://github.com/fengguowudi/gopeed
+          vendor: fengguowudi
+          maintainer: fengguowudi <fengguowudi@users.noreply.github.com>
+          dependencies:
+            - webkit2gtk4.1
+            - gtk3
+          build_arch: $RPM_ARCH
+          EOF
+
+          cat << EOF > distribute_options.yaml
+          output: dist/
+          releases:
+            - name: linux
+              jobs:
+                - name: appimage
+                  package:
+                    platform: linux
+                    target: appimage
+                    build_args:
+                      dart-define:
+                        UPDATE_CHANNEL: linuxAppImage
+                - name: deb
+                  package:
+                    platform: linux
+                    target: deb
+                    build_args:
+                      dart-define:
+                        UPDATE_CHANNEL: linuxDeb
+                - name: rpm
+                  package:
+                    platform: linux
+                    target: rpm
+                    build_args:
+                      dart-define:
+                        UPDATE_CHANNEL: linuxRpm
+          EOF
+          distributor_dir="$RUNNER_TEMP/flutter-distributor"
+          git init -q "$distributor_dir"
+          git -C "$distributor_dir" fetch --depth=1 https://github.com/GopeedLab/flutter_distributor.git 7efd7894efd7d05e31fce8557bdde3a20c81d6d1
+          git -C "$distributor_dir" checkout --detach FETCH_HEAD
+          distributor_package="$distributor_dir/packages/flutter_distributor"
+          # Resolve the packager from the same commit as the CLI.
+          cat > "$distributor_package/pubspec_overrides.yaml" <<'EOF'
+          dependency_overrides:
+            flutter_app_packager:
+              path: ../flutter_app_packager
+          EOF
+          dart pub global activate --source path "$distributor_package"
+          flutter_distributor release --name linux
+          cd dist/*
+
+          ARCH="amd64"
+          if [[ "${{ matrix.os }}" == *-arm ]]; then
+            ARCH="arm64"
+          fi
+
+          mv gopeed-*-linux.AppImage Gopeed-v${VERSION}-linux-${ARCH}.AppImage
+          mv gopeed-*-linux.deb Gopeed-v${VERSION}-linux-${ARCH}.deb
+          mv gopeed-*-linux.rpm Gopeed-v${VERSION}-linux-${ARCH}.rpm
+          mv Gopeed-* ../
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-linux-${{ matrix.os }}
+          path: ui/flutter/dist/Gopeed-*
+          if-no-files-found: error
+  release:
+    needs: [get-release, verify, build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: v${{ needs.get-release.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Verify the complete desktop asset set
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          prefix="Gopeed-$TAG"
+          for arch in amd64 arm64; do
+            test -s "$prefix-windows-$arch.exe"
+            unzip -tq "$prefix-windows-$arch.zip"
+            zip="$prefix-windows-$arch-portable.zip"
+            unzip -tq "$zip"
+            for file in gopeed.exe libgopeed.dll LICENSE data/flutter_assets/assets/exec/{host,updater}.exe; do
+              unzip -Z1 "$zip" | tr '\\' '/' | grep -Fx "$file"
+            done
+            test -s "$prefix-macos-$arch.dmg"
+            test -s "$prefix-linux-$arch.AppImage"
+            test -s "$prefix-linux-$arch.rpm"
+            dpkg-deb --info "$prefix-linux-$arch.deb"
+          done
+          test -s "Gopeed-$TAG-macos.dmg"
+          sha256sum Gopeed-"$TAG"-* > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 15
+          sha256sum -c SHA256SUMS
+      - name: Publish stable release
+        if: github.event_name == 'push' || inputs.publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            args=(--verify-tag --notes-from-tag)
+          else
+            [[ $(gh api "repos/$GH_REPO/commits/main" --jq .sha) == "$GITHUB_SHA" ]]
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+            args=(--verify-tag --generate-notes)
+          fi
+          gh release create "$TAG" --title "Gopeed $TAG" "${args[@]}" Gopeed-"$TAG"-* SHA256SUMS

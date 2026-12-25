@@ -1,20 +1,6 @@
 name: test
 
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "bind/**"
-      - "cmd/**"
-      - "internal/**"
-      - "pkg/**"
-      - "ui/**"
-      - ".github/workflows/build.yml"
-      - ".github/workflows/scripts/package_cli.sh"
-      - ".github/workflows/test.yml"
-      - "go.mod"
-      - "go.sum"
   push:
     branches:
       - main

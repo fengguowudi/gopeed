@@ -1,9 +1,7 @@
 # [![](_docs/img/banner.svg)](https://gopeed.com)
 
-[![Test Status](https://github.com/GopeedLab/gopeed/workflows/test/badge.svg)](https://github.com/GopeedLab/gopeed/actions?query=workflow%3Atest)
-[![Codecov](https://codecov.io/gh/GopeedLab/gopeed/branch/main/graph/badge.svg)](https://codecov.io/gh/GopeedLab/gopeed)
-[![Release](https://img.shields.io/github/release/GopeedLab/gopeed.svg)](https://github.com/GopeedLab/gopeed/releases)
-[![Download](https://img.shields.io/github/downloads/GopeedLab/gopeed/total.svg)](https://github.com/GopeedLab/gopeed/releases)
+[![Desktop release](https://github.com/fengguowudi/gopeed/actions/workflows/release.yml/badge.svg)](https://github.com/fengguowudi/gopeed/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/release/fengguowudi/gopeed.svg)](https://github.com/fengguowudi/gopeed/releases/latest)
 [![Donate](https://img.shields.io/badge/%24-donate-ff69b4.svg)](https://gopeed.com/docs/donate)
 [![WeChat](https://img.shields.io/badge/WeChat%20Official%20Account-07C160?logo=wechat&logoColor=white)](https://raw.githubusercontent.com/GopeedLab/gopeed/main/_docs/img/weixin.png)
 [![Discord](https://img.shields.io/discord/1037992631881449472?label=Discord&logo=discord&style=social)](https://discord.gg/ZUJqJrwCGB)
@@ -108,8 +106,8 @@ After installation, use the returned identity with `get_extension`. For a resolv
 
 ## ⬇️ Download
 
-- [Official Download](https://gopeed.com)
-- [GitHub Releases](https://github.com/GopeedLab/gopeed/releases/latest)
+- [Desktop builds of this fork: Windows, Linux and macOS](https://github.com/fengguowudi/gopeed/releases/latest). Verify your download against `SHA256SUMS`. Updates are checked against this fork only.
+- [Upstream releases](https://github.com/GopeedLab/gopeed/releases/latest) for the CLI, mobile and other editions.
 
 ### 🛠️ Command-line tool
 

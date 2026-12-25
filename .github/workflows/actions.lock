@@ -9,7 +9,6 @@ workflows:
         - 'actions/download-artifact@v4.3.0'
         - 'actions/setup-go@v5.6.0'
         - 'actions/setup-java@v3.14.2'
-        - 'actions/setup-node@v3.9.1'
         - 'actions/upload-artifact@v4.6.2'
         - 'canonical/setup-lxd@v0.1.1'
         - 'docker/build-push-action@v2.10.0'
@@ -18,15 +17,16 @@ workflows:
         - 'docker/setup-qemu-action@v2.2.0'
         - 'monkeywie/get-latest-release@v2.1'
         - 'shogo82148/actions-upload-release-asset@v1.10.7'
-        - 'shogo82148/actions-upload-release-asset@v1.9.2'
         - 'subosito/flutter-action@v2.23.0'
     '.github/workflows/l10n.yml':
         - 'actions/checkout@v4.4.0'
         - 'subosito/flutter-action@v2.23.0'
     '.github/workflows/release.yml':
-        - 'actions/checkout@v3.7.0'
+        - 'actions/checkout@v4.4.0'
+        - 'actions/download-artifact@v4.3.0'
         - 'actions/setup-go@v5.6.0'
-        - 'release-drafter/release-drafter@v5.25.0'
+        - 'actions/upload-artifact@v4.6.2'
+        - 'subosito/flutter-action@v2.23.0'
     '.github/workflows/test.yml':
         - 'actions/checkout@v3.7.0'
         - 'actions/checkout@v4.4.0'
@@ -66,11 +66,6 @@ dependencies:
         commit: 'sha1-e9fbacdec3bb3b6036605a3e6f7995d66773a8c6'
         owner_id: 44036562
         repo_id: 196057608
-    'actions/setup-node@v3.9.1':
-        ref: 'v3.9.1'
-        commit: 'sha1-3235b876344d2a9aa001b8d1453c930bba69e610'
-        owner_id: 44036562
-        repo_id: 189476904
     'actions/upload-artifact@v4.6.2':
         ref: 'v4.6.2'
         commit: 'sha1-ea165f8d65b6e75b540449e92b4886f43607fa02'
@@ -111,19 +106,9 @@ dependencies:
         commit: 'sha1-7f42f3cd292d44a2107ba01c760ed1c244cbb0be'
         owner_id: 13160176
         repo_id: 563632744
-    'release-drafter/release-drafter@v5.25.0':
-        ref: 'v5.25.0'
-        commit: 'sha1-09c613e259eb8d4e7c81c2cb00618eb5fc4575a7'
-        owner_id: 58292376
-        repo_id: 139022359
     'shogo82148/actions-upload-release-asset@v1.10.7':
         ref: 'v1.10.7'
         commit: 'sha1-73f83b114970a3485e1423ecc1fb93d887c9b096'
-        owner_id: 1157344
-        repo_id: 235822784
-    'shogo82148/actions-upload-release-asset@v1.9.2':
-        ref: 'v1.9.2'
-        commit: 'sha1-8f6863c6c894ba46f9e676ef5cccec4752723c1e'
         owner_id: 1157344
         repo_id: 235822784
     'subosito/flutter-action@v2.23.0':

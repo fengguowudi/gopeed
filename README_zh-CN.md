@@ -1,9 +1,7 @@
 # [![](_docs/img/banner.svg)](https://gopeed.com)
 
-[![Test Status](https://github.com/GopeedLab/gopeed/workflows/test/badge.svg)](https://github.com/GopeedLab/gopeed/actions?query=workflow%3Atest)
-[![Codecov](https://codecov.io/gh/GopeedLab/gopeed/branch/main/graph/badge.svg)](https://codecov.io/gh/GopeedLab/gopeed)
-[![Release](https://img.shields.io/github/release/GopeedLab/gopeed.svg)](https://github.com/GopeedLab/gopeed/releases)
-[![Download](https://img.shields.io/github/downloads/GopeedLab/gopeed/total.svg)](https://github.com/GopeedLab/gopeed/releases)
+[![桌面版发布](https://github.com/fengguowudi/gopeed/actions/workflows/release.yml/badge.svg)](https://github.com/fengguowudi/gopeed/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/release/fengguowudi/gopeed.svg)](https://github.com/fengguowudi/gopeed/releases/latest)
 [![Donate](https://img.shields.io/badge/%24-donate-ff69b4.svg)](https://gopeed.com/docs/donate)
 [![WeChat](https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1%E5%85%AC%E4%BC%97%E5%8F%B7-07C160?logo=wechat&logoColor=white)](https://raw.githubusercontent.com/GopeedLab/gopeed/main/_docs/img/weixin.png)
 [![Discord](https://img.shields.io/discord/1037992631881449472?label=Discord&logo=discord&style=social)](https://discord.gg/ZUJqJrwCGB)
@@ -108,8 +106,8 @@ await fetch(`${baseUrl}/api/v1/tasks/batch`, {
 
 ## ⬇️ 下载
 
-- [官方网站下载](https://gopeed.com)
-- [GitHub Releases](https://github.com/GopeedLab/gopeed/releases/latest)
+- [本仓库桌面版（Windows、Linux、macOS）](https://github.com/fengguowudi/gopeed/releases/latest)：可用 `SHA256SUMS` 校验安装包。应用只从本仓库检查更新。
+- 命令行、移动端等其他版本见[上游发布页](https://github.com/GopeedLab/gopeed/releases/latest)。
 
 ### 🛠️ 命令行工具
 

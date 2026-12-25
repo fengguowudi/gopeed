@@ -1,14 +1,6 @@
 name: l10n
 
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "ui/flutter/lib/l10n/**"
-      - "ui/flutter/l10n.yaml"
-      - ".github/workflows/scripts/check_l10n.dart"
-      - ".github/workflows/l10n.yml"
   push:
     branches:
       - main
@@ -23,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: l10n-${{ github.event.pull_request.number || github.ref }}
+  group: l10n-${{ github.ref }}
   cancel-in-progress: true
 
 env:
