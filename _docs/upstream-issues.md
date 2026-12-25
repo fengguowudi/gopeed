@@ -50,7 +50,7 @@
 | [#949](https://github.com/GopeedLab/gopeed/issues/949) | Linux（AppImage） | 1.6.10 桌面包启动时图形初始化失败，应用无法打开。 | 待复现 | 需在相同显卡驱动及显示会话下对照 AppImage 与其他安装包，确认图形实现不可用时的启动表现。 |
 | [#884](https://github.com/GopeedLab/gopeed/issues/884) | Windows 11 | 便携版随移动存储换机后所有配置消失。 | 待复现 | 用两套系统和测试配置对照盘符变化前后的数据库位置与内容，区分读错目录和实际丢失。 |
 | [#790](https://github.com/GopeedLab/gopeed/issues/790) | Windows 10 x64 | 便携版最小化到任务栏后经常意外退出。 | 待复现 | 以 1.6.1 便携版为对照，反复最小化并核对进程、托盘图标和在途任务是否仍在。 |
-| [#655](https://github.com/GopeedLab/gopeed/issues/655) | Windows 11 x64 | 镜像下载量超过标称大小，重启后虽显示完成但文件内容错误。 | 待复现 | 本地截断续传已核对落盘内容；仍需原 1.5.7、1.5.8 便携版及跨 4 GiB 的重启恢复对照。 |
+| [#655](https://github.com/GopeedLab/gopeed/issues/655) | Windows 11 x64 | 镜像下载量超过标称大小，重启后虽显示完成但文件内容错误。 | 待复现 | 本地 HTTP 在 4,294,967,419 字节暂停，序列化检查点后用新下载器实例续传，4,303,355,941 字节逐字节一致；未复现旧便携版的进程重启与源站条件。 |
 | [#652](https://github.com/GopeedLab/gopeed/issues/652) | macOS 15.1 测试版 | 通过浏览器扩展添加系统镜像下载时应用闪退。 | 待复现 | 以 1.5.8 为基线，用同一本地镜像对照扩展投递与手动添加，并区分测试版和正式系统。 |
 | [#631](https://github.com/GopeedLab/gopeed/issues/631) | Android 14 | 粘贴带换行和附文的磁力链接后任务列表清空，重新添加也无法恢复进度。 | 单独评估 | 1.5.7 涉及已完成记录及未完成进度，需用隔离测试库区分界面清空、记录丢失与已有文件未识别。 |
 | [#569](https://github.com/GopeedLab/gopeed/issues/569) | Android 14 GrapheneOS | 种子任务停滞后切换网络并重启，已下载进度归零。 | 单独评估 | 以 internal/protocol/bt/download_test.go 的冷启动续传测试为参照，核对文件是否仍在及重新校验后进度是否恢复。 |

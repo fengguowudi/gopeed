@@ -9,6 +9,10 @@ on:
         description: Create the stable tag and release from main after all checks pass
         type: boolean
         default: false
+      intel_runner:
+        description: Build all three DMGs on Intel when Apple Silicon runners are unavailable
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -257,7 +261,7 @@ jobs:
 
   build-macos:
     needs: get-release
-    runs-on: macos-latest
+    runs-on: ${{ inputs.intel_runner && 'macos-26-intel' || 'macos-latest' }}
     env:
       VERSION: ${{ needs.get-release.outputs.version }}
       MACOSX_DEPLOYMENT_TARGET: '13.0'
