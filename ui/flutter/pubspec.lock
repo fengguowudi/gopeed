@@ -851,10 +851,10 @@ packages:
     dependency: "direct main"
     description:
       name: logger
-      sha256: "7ad7215c15420a102ec687bb320a7312afd449bac63bfb1c60d9787c27b9767f"
+      sha256: "2a0dc097e7b01d942475bdd552356db2d0f768b05540bd4b2b53f1840f2239a7"
       url: "https://pub.dev"
     source: hosted
-    version: "1.4.0"
+    version: "2.8.0"
   logging:
     dependency: transitive
     description:
@@ -935,47 +935,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "9.5.0"
-  open_dir:
-    dependency: "direct main"
-    description:
-      name: open_dir
-      sha256: a4884b00e5e5795a9b4b3d582ac6a66e9196795ed760dbc3c63b4837c70c5901
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.2+1"
-  open_dir_linux:
-    dependency: transitive
-    description:
-      name: open_dir_linux
-      sha256: "566cd9e02403971be06af35e1abc8057a4f3f98888c1226042e96a2af333b8bc"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.2+1"
-  open_dir_macos:
-    dependency: transitive
-    description:
-      name: open_dir_macos
-      sha256: "51fdc8c3a06c9d571b599b5901045ada23d1440b24c3052c0a66cf3ee4ac901b"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.2"
-  open_dir_platform_interface:
-    dependency: transitive
-    description:
-      name: open_dir_platform_interface
-      sha256: ca189abb02d8e3320f9b2493b6d58e3a33f393d5eb4ccbbef02e0bc0fd393872
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.2"
-  open_dir_windows:
-    dependency: "direct overridden"
-    description:
-      path: open_dir_windows
-      ref: "4d6263da123772e19ae11dba50e0ca2858c86c55"
-      resolved-ref: "4d6263da123772e19ae11dba50e0ca2858c86c55"
-      url: "https://github.com/GopeedLab/open_dir.git"
-    source: git
-    version: "0.0.2+1"
   open_filex:
     dependency: "direct main"
     description:

@@ -37,7 +37,7 @@ class AppWindowLauncher {
       return true;
     } catch (error, stackTrace) {
       try {
-        logger.w('child window failed', error, stackTrace);
+        logger.w('child window failed', error: error, stackTrace: stackTrace);
       } catch (_) {
         debugPrint('child window failed: $error');
       }

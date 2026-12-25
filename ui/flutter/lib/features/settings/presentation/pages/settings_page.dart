@@ -18,6 +18,7 @@ import '../../../../app/application/continued_processing.dart';
 import '../../../../core/common/start_config.dart';
 import '../../../../core/network/gopeed/gopeed_transport.dart';
 import '../../../../core/utils/breakpoints.dart';
+import '../../../../core/utils/file_explorer.dart';
 import '../../../../core/window/app_window_chrome.dart';
 import '../../../../shared/services/download_directory_picker.dart';
 import '../../../../shared/theme/app_design_tokens.dart';
@@ -1699,11 +1700,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  void _openLogDirectory() {
+  Future<void> _openLogDirectory() async {
     try {
-      unawaited(launchUrl(Uri.file(logsDir()), mode: LaunchMode.externalApplication));
-    } catch (error) {
-      _toast(error.toString());
+      final directory = logsDir();
+      if (!await FileExplorer.open(directory) && mounted) {
+        _toast(context.l10n.unableOpenPath(directory));
+      }
+    } catch (_) {
+      if (mounted) _toast(context.l10n.logDirectoryUnavailable);
     }
   }
 

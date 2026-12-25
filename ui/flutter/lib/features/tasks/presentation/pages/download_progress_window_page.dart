@@ -23,9 +23,10 @@ import '../widgets/download_progress_header.dart';
 import '../widgets/task_delete_dialog.dart';
 
 class DownloadProgressWindowPage extends ConsumerStatefulWidget {
-  const DownloadProgressWindowPage({super.key, required this.taskId});
+  const DownloadProgressWindowPage({super.key, required this.taskId, this.reveal = FileExplorer.reveal});
 
   final String taskId;
+  final Future<bool> Function(String) reveal;
 
   @override
   ConsumerState<DownloadProgressWindowPage> createState() => _DownloadProgressWindowPageState();
@@ -242,7 +243,7 @@ class _DownloadProgressWindowPageState extends ConsumerState<DownloadProgressWin
   }
 
   Future<void> _openPath(String path, {bool reveal = false}) => _runAction(() async {
-    final opened = reveal ? await FileExplorer.reveal(path) : await FileExplorer.open(path);
+    final opened = reveal ? await widget.reveal(path) : await FileExplorer.open(path);
     if (!mounted) return;
     if (opened) {
       await _closeWindow();

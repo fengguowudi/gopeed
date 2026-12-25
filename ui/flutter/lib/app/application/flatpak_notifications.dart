@@ -59,11 +59,11 @@ class FlatpakNotifications {
             ),
           );
         } catch (error, stackTrace) {
-          logger.w('handle portal notification action failed', error, stackTrace);
+          logger.w('handle portal notification action failed', error: error, stackTrace: stackTrace);
         }
       },
       onError: (Object error, StackTrace stackTrace) {
-        logger.w('listen for portal notification actions failed', error, stackTrace);
+        logger.w('listen for portal notification actions failed', error: error, stackTrace: stackTrace);
       },
     );
 

@@ -154,7 +154,7 @@ class WebViewRpcService {
       final result = await _dispatch(method, params);
       await ctx.writeJSON({'result': result, 'error': null});
     } catch (e, stackTrace) {
-      logger.w('webview rpc request failed: $method', e, stackTrace);
+      logger.w('webview rpc request failed: $method', error: e, stackTrace: stackTrace);
       await ctx.writeJSON({'result': null, 'error': _toRpcError(method, e)});
     }
   }

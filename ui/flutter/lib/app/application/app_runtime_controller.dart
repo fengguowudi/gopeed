@@ -121,7 +121,7 @@ class AppRuntimeController extends AsyncNotifier<AppRuntimeState> {
     try {
       startConfig.webViewRpcConfig = await WebViewRpcService.instance.start();
     } catch (error, stackTrace) {
-      logger.w('webview RPC initialization failed', error, stackTrace);
+      logger.w('webview RPC initialization failed', error: error, stackTrace: stackTrace);
     }
     Object? startupError;
     var runningPort = 0;
@@ -151,7 +151,7 @@ class AppRuntimeController extends AsyncNotifier<AppRuntimeState> {
       }
       localBackendStarted = true;
     } catch (error, stackTrace) {
-      logger.e('libgopeed init failed', error, stackTrace);
+      logger.e('libgopeed init failed', error: error, stackTrace: stackTrace);
       rethrow;
     }
 
@@ -199,7 +199,7 @@ class AppRuntimeController extends AsyncNotifier<AppRuntimeState> {
     try {
       await AndroidForegroundService.ensureRunning(l10n);
     } catch (error, stackTrace) {
-      logger.w('Android foreground service initialization failed', error, stackTrace);
+      logger.w('Android foreground service initialization failed', error: error, stackTrace: stackTrace);
     }
   }
 
@@ -249,8 +249,8 @@ class AppRuntimeController extends AsyncNotifier<AppRuntimeState> {
       load: () => ref.read(gopeedServiceProvider).getConfig(),
       save: (config) => ref.read(gopeedServiceProvider).putConfig(config),
       defaultDownloadDir: _defaultDownloadDir,
-      onLoadError: (error, stackTrace) => logger.w('load downloader config failed', error, stackTrace),
-      onSaveError: (error, stackTrace) => logger.w('persist downloader config failed', error, stackTrace),
+      onLoadError: (error, stackTrace) => logger.w('load downloader config failed', error: error, stackTrace: stackTrace),
+      onSaveError: (error, stackTrace) => logger.w('persist downloader config failed', error: error, stackTrace: stackTrace),
     );
   }
 
@@ -266,7 +266,7 @@ class AppRuntimeController extends AsyncNotifier<AppRuntimeState> {
       unawaited(Analytics.instance.logAppOpen());
     } catch (error, stackTrace) {
       _analyticsStarted = false;
-      logger.w('GA4 init failed', error, stackTrace);
+      logger.w('GA4 init failed', error: error, stackTrace: stackTrace);
     }
   }
 

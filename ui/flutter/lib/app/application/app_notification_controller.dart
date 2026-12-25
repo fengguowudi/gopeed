@@ -89,7 +89,7 @@ class AppNotificationController extends AsyncNotifier<AppNotificationState> {
         requestPermissions: runtime.downloaderConfig.extra.desktopNotification,
       );
     } catch (error, stackTrace) {
-      logger.w('initialize notifications failed', error, stackTrace);
+      logger.w('initialize notifications failed', error: error, stackTrace: stackTrace);
     }
     _listenTaskEvents();
     ref.onDispose(() {
@@ -140,7 +140,7 @@ class AppNotificationController extends AsyncNotifier<AppNotificationState> {
         }
       }
     } catch (error, stackTrace) {
-      logger.w('prepare Windows notification icon failed', error, stackTrace);
+      logger.w('prepare Windows notification icon failed', error: error, stackTrace: stackTrace);
     }
 
     final windows = WindowsInitializationSettings(
@@ -183,7 +183,7 @@ class AppNotificationController extends AsyncNotifier<AppNotificationState> {
             );
         }
       } catch (error, stackTrace) {
-        logger.w('handle task notification event failed (taskId=${event.taskId})', error, stackTrace);
+        logger.w('handle task notification event failed (taskId=${event.taskId})', error: error, stackTrace: stackTrace);
       }
     });
   }
@@ -234,7 +234,7 @@ class AppNotificationController extends AsyncNotifier<AppNotificationState> {
       );
       await _plugin.show(id: _notificationId++, title: title, body: body, notificationDetails: details, payload: payload);
     } catch (error, stackTrace) {
-      logger.w('show notification failed (taskId=$taskId)', error, stackTrace);
+      logger.w('show notification failed (taskId=$taskId)', error: error, stackTrace: stackTrace);
     }
   }
 
@@ -297,7 +297,7 @@ class AppNotificationController extends AsyncNotifier<AppNotificationState> {
         if (task.id == taskId) return task;
       }
     } catch (error, stackTrace) {
-      logger.w('look up task for notification failed', error, stackTrace);
+      logger.w('look up task for notification failed', error: error, stackTrace: stackTrace);
     }
     return null;
   }

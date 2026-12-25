@@ -13,6 +13,7 @@ import 'package:gopeed/api/model/task_stats.dart';
 import 'package:gopeed/core/capabilities/app_capabilities.dart';
 import 'package:gopeed/core/capabilities/capability_rpc.dart';
 import 'package:gopeed/core/capabilities/storage_capability.dart';
+import 'package:gopeed/core/utils/file_explorer.dart';
 import 'package:gopeed/core/window/app_window_bootstrap.dart';
 import 'package:gopeed/core/window/app_window_payload.dart';
 import 'package:gopeed/features/tasks/application/tasks_controller.dart';
@@ -115,6 +116,7 @@ void main() {
     WidgetTester tester, {
     Size size = AppDesignTokens.downloadProgressWindowSize,
     VoidCallback? onClose,
+    Future<bool> Function(String) reveal = FileExplorer.reveal,
     bool dark = false,
     TaskStats? stats,
     Future<TasksState>? firstSnapshot,
@@ -156,7 +158,7 @@ void main() {
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const DownloadProgressWindowPage(taskId: 'download'),
+          home: DownloadProgressWindowPage(taskId: 'download', reveal: reveal),
         ),
       ),
     );
@@ -587,29 +589,24 @@ void main() {
     'completed directory action closes only after opening succeeds',
     (tester) async {
       var closed = false;
-      final tasks = await mount(tester, onClose: () => closed = true);
+      final opened = Completer<bool>();
+      final tasks = await mount(
+        tester,
+        onClose: () => closed = true,
+        reveal: (path) {
+          expect(path, '/downloads/archive.zip');
+          return opened.future;
+        },
+      );
       tasks.emit(TaskStatus.completed);
       await tester.pump();
-      final opened = Completer<bool>();
-      const channel = MethodChannel('com.flutter/open-dir');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-        expect(call.method, 'openNativeDir');
-        expect((call.arguments as Map)['highlightedFileName'], 'archive.zip');
-        return opened.future;
-      });
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-      await IOOverrides.runZoned(() async {
-        await tester.tap(find.byKey(const ValueKey('download-progress-open-folder')));
-        await tester.pump();
-        expect(closed, isFalse);
-        opened.complete(true);
-        await tester.pump();
-        expect(closed, isTrue);
-        expect(tasks.actions, isEmpty);
-      }, fseGetType: (path, followLinks) async {
-        // reveal() resolves the parent directory first, so the file must sit in an existing folder.
-        return path == '/downloads' ? FileSystemEntityType.directory : FileSystemEntityType.file;
-      });
+      await tester.tap(find.byKey(const ValueKey('download-progress-open-folder')));
+      await tester.pump();
+      expect(closed, isFalse);
+      opened.complete(true);
+      await tester.pump();
+      expect(closed, isTrue);
+      expect(tasks.actions, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux}),
