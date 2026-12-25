@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -24,7 +25,6 @@ import (
 	"github.com/GopeedLab/gopeed/pkg/util"
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
-	"github.com/pkg/errors"
 )
 
 var (
@@ -55,7 +55,7 @@ func newWebSessionStore() *webSessionStore {
 func (s *webSessionStore) create() (string, time.Time, error) {
 	rawToken := make([]byte, 32)
 	if _, err := rand.Read(rawToken); err != nil {
-		return "", time.Time{}, errors.Wrap(err, "generate web session failed")
+		return "", time.Time{}, fmt.Errorf("generate web session failed: %w", err)
 	}
 
 	sessionID := base64.RawURLEncoding.EncodeToString(rawToken)
@@ -317,8 +317,8 @@ func buildServer(startCfg *model.StartConfig, continueOnStartup bool) (*http.Ser
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if v := recover(); v != nil {
-					err := errors.WithStack(fmt.Errorf("%v", v))
-					Downloader.Logger.Error().Stack().Err(err).Msgf("http server panic: %s %s", r.Method, r.RequestURI)
+					err := fmt.Errorf("%v", v)
+					Downloader.Logger.Error().Bytes("stack", debug.Stack()).Err(err).Msgf("http server panic: %s %s", r.Method, r.RequestURI)
 					WriteJson(w, model.NewErrorResult(err.Error(), model.CodeError))
 				}
 			}()

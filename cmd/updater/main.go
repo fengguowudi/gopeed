@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/pkg/browser"
-	"github.com/pkg/errors"
 )
 
 // go build -ldflags="-s -w" -o ui/flutter/assets/exec/ github.com/GopeedLab/gopeed/cmd/updater
@@ -67,18 +66,18 @@ func update(pid int, updateChannel, packagePath, exeDir string) (restart bool, e
 	go func() {
 		<-killSignalChan
 
-		if err = killProcess(pid); err != nil {
+		if err := killProcess(pid); err != nil {
 			log.Printf("Failed to kill process: %v\n", err)
 		}
 
-		if err = waitForProcessExit(pid); err != nil {
+		if err := waitForProcessExit(pid); err != nil {
 			log.Printf("Failed to wait for process exit: %v\n", err)
 		}
 	}()
 
 	log.Printf("Updating process updateChannel=%s packagePath=%s exeDir=%s\n", updateChannel, packagePath, exeDir)
 	if restart, err = install(killSignalChan, updateChannel, packagePath, exeDir); err != nil {
-		return false, errors.Wrap(err, "failed to install package")
+		return false, fmt.Errorf("failed to install package: %w", err)
 	}
 
 	return

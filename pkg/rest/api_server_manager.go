@@ -2,6 +2,8 @@ package rest
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"time"
@@ -9,7 +11,6 @@ import (
 	"github.com/GopeedLab/gopeed/pkg/base"
 	"github.com/GopeedLab/gopeed/pkg/rest/model"
 	"github.com/GopeedLab/gopeed/pkg/util"
-	"github.com/pkg/errors"
 )
 
 type apiServerManager struct {
@@ -157,7 +158,7 @@ func (m *apiServerManager) stopLocked() error {
 	cancel()
 	if err != nil {
 		if closeErr := server.Close(); closeErr != nil {
-			err = errors.Wrapf(err, "force close API server failed: %v", closeErr)
+			err = fmt.Errorf("force close API server failed: %v: %w", closeErr, err)
 		}
 	}
 	m.server = nil
@@ -168,7 +169,7 @@ func (m *apiServerManager) stopLocked() error {
 	}
 	if err != nil {
 		m.lastError = err.Error()
-		return errors.Wrap(err, "shutdown API server failed")
+		return fmt.Errorf("shutdown API server failed: %w", err)
 	}
 	m.lastError = ""
 	return nil
