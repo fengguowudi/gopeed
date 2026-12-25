@@ -437,6 +437,30 @@ func TestDeleteTaskForce(t *testing.T) {
 	})
 }
 
+func TestDeleteAllTasksKeepsFilesWithoutForce(t *testing.T) {
+	doTest(func() {
+		done := make(chan struct{}, 1)
+		Downloader.Listener(func(event *download.Event) {
+			if event.Key == download.EventKeyFinally {
+				done <- struct{}{}
+			}
+		})
+		httpRequestCheckOk[string](http.MethodPost, "/api/v1/tasks", createReq)
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+			t.Fatal("download did not finish")
+		}
+		httpRequestCheckOk[any](http.MethodDelete, "/api/v1/tasks?force=false", nil)
+		if len(Downloader.GetTasks()) != 0 {
+			t.Fatal("expected all task records to be removed")
+		}
+		if info, err := os.Stat(currentTestDownloadFile()); err != nil || info.Size() != test.BuildSize {
+			t.Fatalf("download not preserved: %v, %v", info, err)
+		}
+	})
+}
+
 func TestDeleteAllTasks(t *testing.T) {
 	doTest(func() {
 		taskCount := 3

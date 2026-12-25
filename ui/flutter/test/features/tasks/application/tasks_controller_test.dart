@@ -67,6 +67,9 @@ void main() {
     await controller.resume('group');
     await controller.pauseAll(['group']);
     await controller.resumeAll(['group']);
+    await controller.deleteSelected([], force: true);
+    await controller.deleteSelected(null, force: true);
+    expect(raw, hasLength(2));
     await controller.deleteSelected(['group'], force: true);
     expect(actions, [
       'pause:group',

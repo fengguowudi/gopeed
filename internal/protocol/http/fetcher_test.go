@@ -317,6 +317,48 @@ func TestFetcher_ResolvePlainTextFromURL(t *testing.T) {
 	}
 }
 
+func TestFetcher_UserAgentOnResolveAndResume(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"configured", "Configured/1.0"}, {"override", "Custom/2.0"}, {"empty", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := testPayload(128 * 1024)
+			var requests atomic.Int32
+			server := httptest.NewServer(gohttp.HandlerFunc(func(w gohttp.ResponseWriter, r *gohttp.Request) {
+				if got := r.UserAgent(); got != tc.want {
+					t.Errorf("User-Agent = %q, want %q", got, tc.want)
+				}
+				if requests.Add(1) == 1 {
+					w.Header().Set("Accept-Ranges", "bytes")
+					w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+					_, _ = w.Write(data[:4096])
+					return
+				}
+				serveRangeContent(w, r, data)
+			}))
+			defer server.Close()
+			f := buildConfigFetcher(config{UserAgent: " Configured/1.0 ", Connections: 1}).(*Fetcher)
+			defer f.Close()
+			f.Meta().Opts = &base.Options{Path: t.TempDir(), Name: "file.bin"}
+			req := &base.Request{URL: server.URL + "/file.bin"}
+			if tc.name != "configured" {
+				req.Extra = &http.ReqExtra{Header: map[string]string{"user-agent": tc.want}}
+			}
+			if err := f.Resolve(req); err != nil {
+				t.Fatal(err)
+			}
+			waitForCondition(t, "prefetch cutoff", func() bool { return f.prefetchSize.Load() == 4096 })
+			if err := f.Start(); err != nil {
+				t.Fatal(err)
+			}
+			assertDownloaded(t, f, data)
+			if requests.Load() < 2 {
+				t.Fatal("expected a second request after the interrupted response")
+			}
+		})
+	}
+}
+
 func TestFetcher_ResolveWithHostHeader(t *testing.T) {
 	listener := test.StartTestHostHeaderServer()
 	defer listener.Close()

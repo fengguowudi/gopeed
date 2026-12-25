@@ -1727,6 +1727,33 @@ func TestDownloader_RestoreFetcherDoesNotConsumeSave(t *testing.T) {
 	}
 }
 
+func BenchmarkIdleProgressScan(b *testing.B) {
+	for _, n := range []int{500, 5000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			d := &Downloader{}
+			for i := 0; i < n; i++ {
+				task := NewTask()
+				task.Status, task.Progress = base.DownloadStatusDone, &Progress{}
+				initTask(task)
+				d.tasks = append(d.tasks, task)
+			}
+			for b.Loop() {
+				for _, task := range d.tasks {
+					if !task.tryLockProgress() {
+						continue
+					}
+					task.statusLock.Lock()
+					if task.Status == base.DownloadStatusRunning || task.Uploading {
+						b.Fatal("unexpected active task")
+					}
+					task.statusLock.Unlock()
+					task.lock.Unlock()
+				}
+			}
+		})
+	}
+}
+
 func TestShouldSaveTaskCheckpoint(t *testing.T) {
 	if uploadCheckpointInterval != 30*time.Second {
 		t.Fatalf("upload checkpoint interval = %s, want 30s", uploadCheckpointInterval)
@@ -4318,6 +4345,102 @@ func TestDownloader_TaskGroupMetadataAndRestore(t *testing.T) {
 	}
 	if len(restored.GetTasks()) != 0 || len(restored.groups) != 0 {
 		t.Fatal("group deletion left records")
+	}
+}
+
+func TestQueueDrainsAfterHTTPFailure(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(gohttp.HandlerFunc(func(w gohttp.ResponseWriter, r *gohttp.Request) {
+		<-release
+		if r.URL.Path == "/0.bin" {
+			w.WriteHeader(gohttp.StatusNotFound)
+			return
+		}
+		_, _ = io.WriteString(w, r.URL.Path)
+	}))
+	defer server.Close()
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	d := NewDownloader(&DownloaderConfig{Storage: NewMemStorage(), StorageDir: t.TempDir(), TempDir: t.TempDir()})
+	if err := d.Setup(); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	defer unblock()
+	cfg, err := d.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxRunning = 5
+	cfg.ProtocolConfig["http"] = map[string]any{"maxRetries": 0}
+	if err := d.PutConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	batch := &base.CreateTaskBatch{Opts: &base.Options{Path: t.TempDir()}}
+	for i := 0; i < 10; i++ {
+		batch.Reqs = append(batch.Reqs, &base.CreateTaskBatchItem{Req: &base.Request{URL: fmt.Sprintf("%s/%d.bin", server.URL, i)}})
+	}
+	ids, err := d.CreateDirectBatch(batch)
+	if err != nil || len(ids) != 10 {
+		t.Fatalf("create batch: %v, %v", ids, err)
+	}
+	if n := len(d.GetTasksByFilter(&TaskFilter{Statuses: []base.Status{base.DownloadStatusWait}})); n != 5 {
+		t.Fatalf("waiting = %d, want 5", n)
+	}
+	unblock()
+	waitForTaskStatus(t, d, ids[0], base.DownloadStatusError, 10*time.Second)
+	for i, id := range ids[1:] {
+		waitForTaskStatus(t, d, id, base.DownloadStatusDone, 10*time.Second)
+		data, err := os.ReadFile(d.GetTask(id).Meta.SingleFilepath())
+		if err != nil || string(data) != fmt.Sprintf("/%d.bin", i+1) {
+			t.Fatalf("task %s output: %q, %v", id, data, err)
+		}
+	}
+}
+
+func TestContinueAllDoesNotDuplicateQueue(t *testing.T) {
+	d := newTaskGroupDownloader(t, nil, 1)
+	batch, err := d.CreateDirectBatchWithResult(taskGroupBatch(t.TempDir(), 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Continue(nil); err != nil {
+		t.Fatal(err)
+	}
+	d.lock.Lock()
+	queued := len(d.waitTasks)
+	d.lock.Unlock()
+	if queued != 2 {
+		t.Fatalf("continue all left %d entries for two waiting tasks", queued)
+	}
+	// A manually promoted task must not consume the next automatic start.
+	if err := d.Continue(&TaskFilter{IDs: batch.TaskIDs[1:2]}); err != nil {
+		t.Fatal(err)
+	}
+	d.lock.Lock()
+	queued = len(d.waitTasks)
+	d.lock.Unlock()
+	if queued != 2 {
+		t.Fatalf("manual promotion left %d entries for two waiting tasks", queued)
+	}
+	if err := d.Delete(&TaskFilter{IDs: batch.TaskIDs[1:2]}, false); err != nil {
+		t.Fatal(err)
+	}
+	waitForTaskStatus(t, d, batch.TaskIDs[2], base.DownloadStatusRunning, 3*time.Second)
+}
+
+func TestReducedLimitQueuesNewTasks(t *testing.T) {
+	d := newTaskGroupDownloader(t, nil, 2)
+	if _, err := d.CreateDirectBatchWithResult(taskGroupBatch(t.TempDir(), 2)); err != nil {
+		t.Fatal(err)
+	}
+	setMaxRunning(t, d, 1)
+	id, err := d.CreateDirect(&base.Request{URL: "generation://third"}, &base.Options{Path: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.taskStatus(d.GetTask(id)); got != base.DownloadStatusWait {
+		t.Fatalf("new task with no free slots = %s, want wait", got)
 	}
 }
 

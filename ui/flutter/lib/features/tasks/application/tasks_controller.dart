@@ -119,6 +119,8 @@ class TasksController extends AsyncNotifier<TasksState> {
   }
 
   Future<void> deleteSelected(List<String>? ids, {bool force = false}) async {
+    // An absent ID filter means "all tasks" to the backend.
+    if (ids == null || ids.isEmpty) return;
     await ref.read(gopeedServiceProvider).deleteTasks(ids, force);
     await refresh(silent: true);
   }

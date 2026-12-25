@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	gohttp "net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -135,6 +136,9 @@ type Downloader struct {
 	checkDuplicateLock *sync.Mutex
 	closed             atomic.Bool
 
+	outputMu sync.Mutex
+	outputs  map[string]string
+
 	// claimedExtractions tracks which multi-part archives have been claimed for extraction
 	// Key: fullBaseName (e.g., "/path/archive.7z"), Value: taskID that claimed it
 	claimedExtractions sync.Map
@@ -163,6 +167,7 @@ func NewDownloader(cfg *DownloaderConfig) *Downloader {
 		groups:           make(map[string]*TaskGroup),
 		creatingGroups:   make(map[string]struct{}),
 		deletingTasks:    make(map[string]*Task),
+		outputs:          make(map[string]string),
 		storage:          cfg.Storage,
 
 		lock:               &sync.Mutex{},
@@ -260,6 +265,7 @@ func (d *Downloader) Setup() error {
 			task.group = d.groups[task.ParentID]
 			d.assignFetcherManager(task)
 			initTask(task)
+			d.trackOutput(task)
 			if task.Status != base.DownloadStatusDone && task.Status != base.DownloadStatusError {
 				task.Status = base.DownloadStatusPause
 			}
@@ -330,14 +336,7 @@ func (d *Downloader) Setup() error {
 			if len(tasks) > 0 {
 				for _, task := range tasks {
 					func() {
-						// Do not acquire d.lock (via GetTask) while holding
-						// statusLock; scheduling uses the opposite lock order.
-						if d.GetTask(task.ID) == nil {
-							return
-						}
-						// Startup can replace resource metadata while resolving a Blob.
-						// Skip that short transition instead of reading half-initialized state.
-						if !task.lock.TryLock() {
+						if !task.tryLockProgress() {
 							return
 						}
 						task.statusLock.Lock()
@@ -435,6 +434,12 @@ func (d *Downloader) Setup() error {
 	return nil
 }
 
+// Delete marks tasks before detaching them, so a tick need not search the
+// whole list again for each snapshot entry. Skip startup while it owns lock.
+func (t *Task) tryLockProgress() bool {
+	return !t.lifetime.deleted.Load() && t.lock.TryLock()
+}
+
 func shouldSaveTaskCheckpoint(downloadChanged, uploadChanged, uploading, uploadCheckpointDue bool) bool {
 	return downloadChanged || uploadChanged || uploading && uploadCheckpointDue
 }
@@ -455,19 +460,7 @@ func (d *Downloader) cleanupNonExistingTasks() {
 	var tasksToDelete []string
 
 	for _, task := range d.tasks {
-		if task.Meta == nil || task.Meta.Res == nil {
-			continue
-		}
-
-		var targetPath string
-		// Determine if it is a single file or a directory (multi-file torrent)
-		if task.Meta.Res.Name != "" {
-			targetPath = task.Meta.FolderPath()
-		} else {
-			targetPath = task.Meta.SingleFilepath()
-		}
-
-		// Skip if path is empty
+		targetPath := taskOutputPath(task)
 		if targetPath == "" {
 			continue
 		}
@@ -509,17 +502,17 @@ func (d *Downloader) setupFetcher(fm fetcher.FetcherManager, fetcher fetcher.Fet
 	}
 	// Get proxy config, task request proxy config has higher priority, then use global proxy config
 	ctl.GetProxy = func(requestProxy *base.RequestProxy) func(*gohttp.Request) (*url.URL, error) {
-		if requestProxy == nil {
-			return d.cfg.Proxy.ToHandler()
+		if requestProxy != nil {
+			switch requestProxy.Mode {
+			case base.RequestProxyModeNone:
+				return nil
+			case base.RequestProxyModeCustom:
+				return requestProxy.ToHandler()
+			}
 		}
-		switch requestProxy.Mode {
-		case base.RequestProxyModeNone:
-			return nil
-		case base.RequestProxyModeCustom:
-			return requestProxy.ToHandler()
-		default:
-			return d.cfg.Proxy.ToHandler()
-		}
+		d.configLock.RLock()
+		defer d.configLock.RUnlock()
+		return d.cfg.Proxy.ToHandler()
 	}
 	fetcher.Setup(ctl)
 }
@@ -767,26 +760,32 @@ func (d *Downloader) notifyRunning() {
 		d.lock.Lock()
 		defer d.lock.Unlock()
 
-		remainRunningCount := d.remainRunningCount()
-		if remainRunningCount == 0 {
+		if len(d.waitTasks) == 0 {
 			return
 		}
-		if len(d.waitTasks) > 0 {
+		remaining, _ := d.runningSlots()
+		for remaining > 0 && len(d.waitTasks) > 0 {
 			wt := d.waitTasks[0]
 			d.waitTasks = d.waitTasks[1:]
-			d.doStart(wt)
+			if d.taskStatus(wt) == base.DownloadStatusWait && d.doStart(wt) == nil {
+				remaining--
+			}
 		}
 	}()
 }
 
-func (d *Downloader) remainRunningCount() int {
+// Caller holds d.lock. A negative balance means the limit was lowered mid-run.
+func (d *Downloader) runningSlots() (remaining, limit int) {
 	runningCount := 0
 	for _, t := range d.tasks {
 		if d.taskStatus(t) == base.DownloadStatusRunning {
 			runningCount++
 		}
 	}
-	return d.cfg.MaxRunning - runningCount
+	d.configLock.RLock()
+	limit = max(0, d.cfg.MaxRunning)
+	d.configLock.RUnlock()
+	return limit - runningCount, limit
 }
 
 func (d *Downloader) CreateDirect(req *base.Request, opts *base.Options) (taskId string, err error) {
@@ -1124,6 +1123,9 @@ func (d *Downloader) Patch(id string, req *base.Request, opts *base.Options) err
 
 		// Update task meta from fetcher and transfer any live Blob lease.
 		task.Meta = task.fetcher.Meta()
+		if opts != nil && (opts.Name != "" || opts.Path != "") {
+			d.trackOutput(task)
+		}
 		if f, ok := task.fetcher.(*internalhttp.Fetcher); ok && opts != nil && opts.Size > 0 {
 			f.RefreshSizeHint(task.Progress.Downloaded)
 		}
@@ -1195,6 +1197,24 @@ func (d *Downloader) FinishTask(id string) error {
 	return nil
 }
 
+// The caller holds d.lock. A promoted task must leave the queue before starting.
+func (d *Downloader) removeFromQueue(tasks []*Task) {
+	if len(d.waitTasks) == 0 {
+		return
+	}
+	remove := make(map[string]bool, len(tasks))
+	for _, task := range tasks {
+		remove[task.ID] = true
+	}
+	queued := d.waitTasks[:0]
+	for _, task := range d.waitTasks {
+		if !remove[task.ID] {
+			queued = append(queued, task)
+		}
+	}
+	d.waitTasks = queued
+}
+
 func (d *Downloader) Pause(filter *TaskFilter) (err error) {
 	if filter == nil || filter.IsEmpty() {
 		return d.pauseAll()
@@ -1212,17 +1232,7 @@ func (d *Downloader) Pause(filter *TaskFilter) (err error) {
 		return ErrTaskNotFound
 	}
 	d.lock.Lock()
-	pausedIDs := make(map[string]struct{}, len(pauseTasks))
-	for _, task := range pauseTasks {
-		pausedIDs[task.ID] = struct{}{}
-	}
-	queued := d.waitTasks[:0]
-	for _, task := range d.waitTasks {
-		if _, paused := pausedIDs[task.ID]; !paused {
-			queued = append(queued, task)
-		}
-	}
-	d.waitTasks = queued
+	d.removeFromQueue(pauseTasks)
 	d.lock.Unlock()
 
 	for _, task := range pauseTasks {
@@ -1277,14 +1287,13 @@ func (d *Downloader) Continue(filter *TaskFilter) (err error) {
 		d.lock.Lock()
 		defer d.lock.Unlock()
 
-		continueCount := len(continueTasks)
-		remainRunningCount := d.remainRunningCount()
-		needRunningCount := int(math.Min(float64(d.cfg.MaxRunning), float64(continueCount)))
+		remainRunningCount, limit := d.runningSlots()
+		needRunningCount := min(limit, len(continueTasks))
 		needPauseCount := needRunningCount - remainRunningCount
 		if needPauseCount > 0 {
 			pausedCount := 0
 			for _, task := range d.tasks {
-				if task.Status == base.DownloadStatusRunning {
+				if d.taskStatus(task) == base.DownloadStatusRunning {
 					var queued bool
 					queued, err = d.doPauseForScheduling(task)
 					if err != nil {
@@ -1302,6 +1311,7 @@ func (d *Downloader) Continue(filter *TaskFilter) (err error) {
 			}
 		}
 
+		d.removeFromQueue(continueTasks)
 		for _, task := range continueTasks {
 			if len(realContinueTasks) < needRunningCount {
 				realContinueTasks = append(realContinueTasks, task)
@@ -1346,9 +1356,10 @@ func (d *Downloader) continueAll() (err error) {
 		d.lock.Lock()
 		defer d.lock.Unlock()
 		// calculate how many tasks can be continued, can't exceed maxRunning
-		remainCount := d.remainRunningCount()
+		remainCount, _ := d.runningSlots()
+		d.waitTasks = d.waitTasks[:0]
 		for _, task := range d.tasks {
-			if task.Status != base.DownloadStatusRunning && task.Status != base.DownloadStatusDone {
+			if status := d.taskStatus(task); status != base.DownloadStatusRunning && status != base.DownloadStatusDone {
 				if len(continuedTasks) < remainCount {
 					continuedTasks = append(continuedTasks, task)
 				} else {
@@ -1391,7 +1402,10 @@ func (d *Downloader) ContinueBatch(filter *TaskFilter) (err error) {
 // ready to accept connections. Continue(nil) intentionally preserves the same
 // continue-all semantics exposed by the API, including retrying failed tasks.
 func (d *Downloader) ContinueOnStartup() error {
-	if !d.cfg.DownloaderStoreConfig.AutoStartTasks {
+	d.configLock.RLock()
+	autoStart := d.cfg.AutoStartTasks
+	d.configLock.RUnlock()
+	if !autoStart {
 		return nil
 	}
 	return d.Continue(nil)
@@ -1432,6 +1446,7 @@ func (d *Downloader) Delete(filter *TaskFilter, force bool) error {
 	tasks := append([]*Task(nil), d.getTasksByFilter(filter)...)
 	deleted := make(map[string]bool, len(tasks))
 	for _, task := range tasks {
+		task.lifetime.deleted.Store(true)
 		d.deletingTasks[task.ID] = task
 		deleted[task.ID] = true
 		if task.ParentID != "" {
@@ -1726,8 +1741,71 @@ func (d *Downloader) RuntimeStatus(id string) (*TaskRuntimeStatus, error) {
 	return result, nil
 }
 
+func taskOutputPath(task *Task) string {
+	m := task.Meta
+	if task.NeedsPreparation || m == nil || m.Opts == nil || m.Res == nil {
+		return ""
+	}
+	if m.Res.Name != "" {
+		return m.FolderPath()
+	}
+	if len(m.Res.Files) == 0 || m.Res.Files[0] == nil {
+		return ""
+	}
+	return m.SingleFilepath()
+}
+
+// Keep the last committed path even while a task is detached for deletion.
+func (d *Downloader) trackOutput(task *Task) {
+	path := taskOutputPath(task)
+	if path == "" {
+		return
+	}
+	d.outputMu.Lock()
+	defer d.outputMu.Unlock()
+	if !task.lifetime.deleted.Load() {
+		d.outputs[task.ID] = outputKey(path)
+	}
+}
+
+func outputKey(path string) string {
+	path = filepath.Clean(path)
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		path = strings.ToLower(path)
+	}
+	return path
+}
+
+func (d *Downloader) releaseOutput(task *Task, force bool) (err error) {
+	d.outputMu.Lock()
+	defer d.outputMu.Unlock()
+	defer func() {
+		if err == nil {
+			delete(d.outputs, task.ID)
+		}
+	}()
+	path := taskOutputPath(task)
+	if !force || path == "" {
+		return nil
+	}
+	// A failed delete can be retried after another task has reused the path.
+	key := outputKey(path)
+	const sep = string(filepath.Separator)
+	for id, other := range d.outputs {
+		if id == task.ID {
+			continue
+		}
+		if key == other || strings.HasPrefix(other, key+sep) || strings.HasPrefix(key, other+sep) {
+			return nil
+		}
+	}
+	if task.Meta.Res.Name != "" {
+		return os.RemoveAll(path)
+	}
+	return util.SafeRemove(path)
+}
+
 func (d *Downloader) doDelete(task *Task, force bool) (err error) {
-	task.lifetime.deleted.Store(true)
 	task.statusLock.Lock()
 	task.runGeneration++
 	if task.Status == base.DownloadStatusRunning {
@@ -1776,16 +1854,8 @@ func (d *Downloader) doDelete(task *Task, force bool) (err error) {
 		if err := d.storage.Delete(bucketSave, task.ID); err != nil {
 			return err
 		}
-		if force && !task.NeedsPreparation && task.Meta.Res != nil {
-			if task.Meta.Res.Name != "" {
-				if err := os.RemoveAll(task.Meta.FolderPath()); err != nil {
-					return err
-				}
-			} else {
-				if err := util.SafeRemove(task.Meta.SingleFilepath()); err != nil {
-					return err
-				}
-			}
+		if err := d.releaseOutput(task, force); err != nil {
+			return err
 		}
 		d.emit(EventKeyDelete, task)
 		task = nil
@@ -1862,7 +1932,12 @@ func (d *Downloader) Clear() error {
 			return err
 		}
 	}
-	d.tasks = make([]*Task, 0)
+	d.lock.Lock()
+	d.tasks = nil
+	d.lock.Unlock()
+	d.outputMu.Lock()
+	clear(d.outputs)
+	d.outputMu.Unlock()
 	d.extensionsMu.Lock()
 	d.extensions = make([]*Extension, 0)
 	d.extensionsMu.Unlock()
@@ -1956,31 +2031,17 @@ func (d *Downloader) getTasksByFilter(filter *TaskFilter) []*Task {
 		return false
 	}
 	statusMatch := func(task *Task) bool {
-		if len(filter.Statuses) == 0 {
+		if len(filter.Statuses) == 0 && len(filter.NotStatuses) == 0 {
 			return true
 		}
-		for _, status := range filter.Statuses {
-			if task.Status == status {
-				return true
-			}
-		}
-		return false
-	}
-	notStatusMatch := func(task *Task) bool {
-		if len(filter.NotStatuses) == 0 {
-			return true
-		}
-		for _, status := range filter.NotStatuses {
-			if task.Status == status {
-				return false
-			}
-		}
-		return true
+		status := d.taskStatus(task)
+		return (len(filter.Statuses) == 0 || slices.Contains(filter.Statuses, status)) &&
+			!slices.Contains(filter.NotStatuses, status)
 	}
 
 	tasks := make([]*Task, 0)
 	for _, task := range d.tasks {
-		if idMatch(task) && statusMatch(task) && notStatusMatch(task) {
+		if idMatch(task) && statusMatch(task) {
 			tasks = append(tasks, task)
 		}
 	}
@@ -2529,8 +2590,7 @@ func (d *Downloader) doCreate(f fetcher.Fetcher, opts *base.Options, groupID str
 		taskId = task.ID
 		d.tasks = append(d.tasks, task)
 
-		remainRunningCount := d.remainRunningCount()
-		if remainRunningCount == 0 {
+		if remaining, _ := d.runningSlots(); remaining <= 0 {
 			task.Status = base.DownloadStatusWait
 			d.waitTasks = append(d.waitTasks, task)
 			return
@@ -2711,6 +2771,7 @@ func (d *Downloader) prepareTask(task *Task) error {
 	task.statusLock.Lock()
 	*task.Meta = preparedMeta
 	task.NeedsPreparation = false
+	d.trackOutput(task)
 	task.statusLock.Unlock()
 	return nil
 }

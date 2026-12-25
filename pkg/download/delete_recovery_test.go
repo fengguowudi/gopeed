@@ -13,6 +13,95 @@ import (
 	"github.com/GopeedLab/gopeed/pkg/base"
 )
 
+func TestDeleteRestoredFolderPreservesNestedTask(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "album")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(folder, "photo.jpg")
+	if err := os.WriteFile(file, []byte("photo"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := NewMemStorage()
+	if err := s.Setup([]string{bucketTask}); err != nil {
+		t.Fatal(err)
+	}
+	for id, meta := range map[string]*fetcher.FetcherMeta{
+		"folder": {Opts: &base.Options{Path: dir}, Res: &base.Resource{Name: "album"}},
+		"file":   {Opts: &base.Options{Path: folder}, Res: &base.Resource{Files: []*base.FileInfo{{Name: "photo.jpg"}}}},
+	} {
+		meta.Req = &base.Request{URL: "generation://" + id}
+		task := &Task{ID: id, Meta: meta, Status: base.DownloadStatusDone, Progress: &Progress{}, Protocol: "generation"}
+		if err := s.Put(bucketTask, id, task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := NewDownloader(&DownloaderConfig{Storage: s, StorageDir: t.TempDir(), TempDir: t.TempDir(), FetchManagers: []fetcher.FetcherManager{&generationTestManager{}}})
+	if err := d.Setup(); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Delete(&TaskFilter{IDs: []string{"folder"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if d.GetTask("folder") != nil || d.GetTask("file") == nil {
+		t.Fatal("unexpected restored tasks after folder removal")
+	}
+	if err := d.Delete(nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "photo" {
+		t.Fatalf("nested output lost: %q, %v", data, err)
+	}
+}
+
+func TestDeletePreservesReusedOutput(t *testing.T) {
+	s := &singleFailureTaskDeleteStorage{Storage: NewMemStorage()}
+	m := &generationTestManager{}
+	d := NewDownloader(&DownloaderConfig{Storage: s, StorageDir: t.TempDir(), TempDir: t.TempDir(), FetchManagers: []fetcher.FetcherManager{m}})
+	if err := d.Setup(); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	dir := t.TempDir()
+	create := func(url string) string {
+		t.Helper()
+		id, err := d.CreateDirect(&base.Request{URL: url}, &base.Options{Path: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTaskStatus(t, d, d.GetTask(id), base.DownloadStatusDone)
+		return id
+	}
+	old := create("generation://old")
+	filter := &TaskFilter{IDs: []string{old}}
+	s.fail.Store(true)
+	if err := d.Delete(filter, true); err == nil {
+		t.Fatal("expected first delete to fail")
+	}
+	current := create("generation://new")
+	file := d.GetTask(current).Meta.SingleFilepath()
+	if err := os.WriteFile(file, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Delete(filter, true); err != nil {
+		t.Fatal(err)
+	}
+	if d.GetTask(old) != nil || d.GetTask(current) == nil {
+		t.Fatal("expected only the new task to remain")
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "new" {
+		t.Fatalf("deleting the old task affected the new output: %q, %v", data, err)
+	}
+	if err := d.Delete(&TaskFilter{IDs: []string{current}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("last owner did not remove its output: %v", err)
+	}
+}
+
 func TestFailedDeleteDuringResolveCanContinue(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
