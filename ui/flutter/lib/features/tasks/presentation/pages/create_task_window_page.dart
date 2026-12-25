@@ -39,6 +39,7 @@ import '../../../../shared/widgets/app_tooltip.dart';
 import '../../../../shared/widgets/app_toast.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../../util/util.dart';
+import '../../application/download_command.dart';
 import '../../application/pending_create_task.dart';
 import '../../application/pending_download.dart';
 import '../../application/task_list_navigation.dart';
@@ -151,6 +152,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
   String _fileDataUri = '';
   bool _programmaticUrlChange = false;
   String _lastUrlText = '';
+  bool _hasCommandHeaders = false;
 
   @override
   void initState() {
@@ -253,6 +255,10 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
       _initialSize = 0;
       _lastUrlText = urlText;
       _renameController.clear();
+      if (_hasCommandHeaders) {
+        _hasCommandHeaders = false;
+        _replaceHttpHeaders(const {'User-Agent': '', 'Cookie': '', 'Referer': ''});
+      }
       if (!_programmaticUrlChange && _fileDataUri.isNotEmpty) {
         _fileDataUri = '';
       }
@@ -298,6 +304,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
         _renameController.clear();
         _httpMethod = 'GET';
         _httpBody = '';
+        _hasCommandHeaders = false;
         _replaceHttpHeaders(const {'User-Agent': '', 'Cookie': '', 'Referer': ''});
         _trackersController.clear();
         _ftpTls = _ftpTlsNone;
@@ -461,6 +468,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
                                 child: AppTextField(
                                   key: const ValueKey('create-task-url-input'),
                                   controller: _urlController,
+                                          onChanged: _importCommand,
                                   hintText: context.l10n.pasteDownloadLinks,
                                   keyboardType: TextInputType.multiline,
                                   textInputAction: TextInputAction.newline,
@@ -996,11 +1004,29 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
     }
   }
 
+  void _importCommand(String text) {
+    final command = parseDownloadCommand(text);
+    if (command == null) return;
+    _setUrlText(command.url);
+    _initialRawUrl = null;
+    _initialLabels = null;
+    _protocolTab = 0;
+    _httpMethod = 'GET';
+    _httpBody = '';
+    _renameController.text = command.name;
+    _replaceHttpHeaders(command.headers);
+    _hasCommandHeaders = command.headers.isNotEmpty;
+  }
+
   Future<void> _loadClipboardUrl() async {
     try {
       final data = await Clipboard.getData('text/plain');
       final value = data?.text?.trim() ?? '';
       if (!mounted || value.isEmpty || _urlController.text.trim().isNotEmpty) {
+        return;
+      }
+      if (isDownloadCommand(value)) {
+        _importCommand(value);
         return;
       }
       final protocol = _parseProtocol(value);
@@ -1067,7 +1093,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
       return;
     }
     final urls = _inputUrls();
-    if (urls.isEmpty) {
+    if (urls.isEmpty || urls.any(isDownloadCommand)) {
       _showToast(context.l10n.downloadLinkValid);
       return;
     }
@@ -1080,7 +1106,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
         pendingUrls.add(url);
       }
     }
-    if (pendingUrls.isNotEmpty && !_validateAdvancedOptions()) {
+    if (pendingUrls.isNotEmpty && !_validateAdvancedOptions(single: urls.length == 1)) {
       return;
     }
     final session = _createSession;
@@ -1101,16 +1127,13 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
         await _finishCreation(session);
         return;
       }
+      final headers = _httpHeadersController.toMap(requireValue: true);
       final sources = [
         for (final entry in pendingUrls.indexed)
           PendingDownload(
             id: 'source-${entry.$1}',
-            request: _buildRequest(entry.$2, protocolUrl: _protocolUrlFor(entry.$2)),
-            options: _buildOptions(
-              url: _protocolUrlFor(entry.$2),
-              name: urls.length == 1 ? _renameController.text.trim() : '',
-              omitChecksum: urls.length > 1,
-            ),
+            request: _buildRequest(entry.$2, headers),
+            options: _buildOptions(_protocolUrlFor(entry.$2), single: urls.length == 1),
           ),
       ];
       final service = ref.read(gopeedServiceProvider);
@@ -1158,10 +1181,10 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
     return kIsWeb && _fileDataUri.isNotEmpty ? _urlController.text.trim() : url;
   }
 
-  Request _buildRequest(String url, {String? protocolUrl}) {
-    final protocol = _parseProtocol(protocolUrl ?? url);
+  Request _buildRequest(String url, Map<String, String> headers) {
+    final protocolUrl = _protocolUrlFor(url);
+    final protocol = _parseProtocol(protocolUrl);
     Object? extra;
-    final headers = _httpHeadersController.toMap(requireValue: true);
     switch (protocol) {
       case _TaskProtocol.http:
         if (headers.isNotEmpty || _httpMethod != 'GET' || _httpBody.isNotEmpty) {
@@ -1178,7 +1201,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
         break;
       case _TaskProtocol.ftp:
         // ftps:// and ftpes:// fix the TLS mode; only a plain ftp:// link carries one.
-        if (_isPlainFtpUrl(protocolUrl ?? url) && _ftpTls != _ftpTlsNone) {
+        if (_isPlainFtpUrl(protocolUrl) && _ftpTls != _ftpTlsNone) {
           extra = ReqExtraFtp(tls: _ftpTls).toJson();
         }
         break;
@@ -1196,8 +1219,8 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
     );
   }
 
-  bool _validateAdvancedOptions() {
-    if (_protocolTab == 0 && _inputUrls().length <= 1 && !_allLinksFtp) {
+  bool _validateAdvancedOptions({required bool single}) {
+    if (_protocolTab == 0 && single && !_allLinksFtp) {
       final checksumExpected = _checksumHashController.text.trim();
       if (checksumExpected.isNotEmpty) {
         final expectedLen = switch (_checksumAlgorithm.toLowerCase()) {
@@ -1297,14 +1320,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
 
   /// Builds the task options for [url]. FTP links get the FTP options, with at
   /// most [_ftpMaxConnections] connections; the checksum is HTTP only.
-  api_options.Options _buildOptions({
-    required String url,
-    String? name,
-    List<int> selectFiles = const [],
-    bool omitChecksum = false,
-    bool? skipAutoCategorize,
-  }) {
-    final urls = _inputUrls();
+  api_options.Options _buildOptions(String url, {required bool single}) {
     final connections = int.tryParse(_connectionsController.text.trim()) ?? 0;
     final Map<String, dynamic> extra;
     if (_parseProtocol(url) == _TaskProtocol.ftp) {
@@ -1318,7 +1334,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
       ).toJson();
     } else {
       final checksumExpected = _checksumHashController.text.trim();
-      final checksum = (!omitChecksum && urls.length <= 1 && checksumExpected.isNotEmpty)
+      final checksum = (single && checksumExpected.isNotEmpty)
           ? api_options.ChecksumOption(algorithm: _checksumAlgorithm, expected: checksumExpected)
           : null;
       extra = api_options.OptsExtraHttp(
@@ -1332,12 +1348,12 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
       ).toJson();
     }
     return api_options.Options(
-      size: urls.length == 1 && _parseProtocol(_protocolUrlFor(urls.first)) == _TaskProtocol.http ? _initialSize : 0,
-      name: name ?? _renameController.text.trim(),
+      size: single && _parseProtocol(url) == _TaskProtocol.http ? _initialSize : 0,
+      name: single ? _renameController.text.trim() : '',
       path: _directoryController.text.trim(),
       asDefaultPath: _asDefaultPath,
-      skipAutoCategorize: skipAutoCategorize ?? _directoryManuallySet,
-      selectFiles: selectFiles,
+      skipAutoCategorize: _directoryManuallySet,
+      selectFiles: const [],
       extra: extra,
     );
   }

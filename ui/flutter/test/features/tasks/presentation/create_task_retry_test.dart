@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,86 @@ import 'package:gopeed/shared/widgets/app_http_headers_editor.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 void main() {
+  for (final changeUrl in [false, true]) {
+    testWidgets('command paste maps download options (replace URL: $changeUrl)', (tester) async {
+      final batches = <CreateTaskBatch>[];
+      final registry = CapabilityRegistry(createAppCapabilityCodecs())
+        ..bind(GopeedMethods.createTaskBatch, (batch) {
+          batches.add(batch);
+          return CreateTaskBatchResult(taskIds: ['created']);
+        });
+      await _openPage(tester, registry);
+      await tester.tap(find.byKey(const ValueKey('create-task-direct-download-checkbox')));
+      final input = find.byKey(const ValueKey('create-task-url-input'));
+      await tester.enterText(input, 'curl -L -C - "https://example.com/a" -o "a b.zip" -b "lang=en"');
+      await tester.pump();
+      if (changeUrl) await tester.enterText(input, 'https://example.org/b');
+      await tester.tap(find.byKey(const ValueKey('create-task-confirm-button')));
+      await tester.pumpAndSettle();
+      final item = batches.single.reqs!.single;
+      expect(item.req!.url, changeUrl ? 'https://example.org/b' : 'https://example.com/a');
+      expect(item.opts!.name, changeUrl ? '' : 'a b.zip');
+      if (changeUrl) {
+        expect(item.req!.extra, isNull);
+      } else {
+        expect((item.req!.extra as Map)['header'], {'Cookie': 'lang=en'});
+      }
+    });
+  }
+
+  testWidgets('clipboard imports one aria2c GET and never submits rejected commands', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') {
+        return {'text': 'aria2c.exe "https://example.org/file" --out="my file.zip" --header="X-Test: ok"'};
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final batches = <CreateTaskBatch>[];
+    final registry = CapabilityRegistry(createAppCapabilityCodecs())
+      ..bind(GopeedMethods.createTaskBatch, (batch) {
+        batches.add(batch);
+        return CreateTaskBatchResult(taskIds: ['created']);
+      });
+    await _openPage(tester, registry);
+    final input = find.byKey(const ValueKey('create-task-url-input'));
+    expect(find.text('https://example.org/file'), findsOneWidget);
+    expect(find.text('my file.zip'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('create-task-direct-download-checkbox')));
+    await tester.enterText(input, 'curl https://example.org/file --data @file');
+    await tester.tap(find.byKey(const ValueKey('create-task-confirm-button')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(batches, isEmpty);
+  });
+
+  const count = int.fromEnvironment('BATCH_SIZE', defaultValue: 64);
+  for (var round = 0; round < (count > 100 ? 4 : 1); round++) {
+    testWidgets('direct batch preserves $count links in order (run $round)', (tester) async {
+      final urls = List.generate(count, (i) => 'https://example.com/download/file-$i.zip');
+      final timer = Stopwatch();
+      final requests = <CreateTaskBatch>[];
+      final registry = CapabilityRegistry(createAppCapabilityCodecs())
+        ..bind(GopeedMethods.createTaskBatch, (batch) {
+          timer.stop();
+          requests.add(batch);
+          return CreateTaskBatchResult(taskIds: ['created']);
+        });
+      await _openPage(tester, registry);
+      await tester.tap(find.byKey(const ValueKey('create-task-direct-download-checkbox')));
+      await tester.enterText(find.byKey(const ValueKey('create-task-url-input')), urls.join('\n'));
+      await tester.pump();
+      timer.start();
+      await tester.tap(find.byKey(const ValueKey('create-task-confirm-button')));
+      await tester.pump();
+      expect(requests.single.reqs!.map((item) => item.req!.url), orderedEquals(urls));
+      if (count > 100) debugPrint('confirm-to-batch: ${timer.elapsedMicroseconds} us');
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('cancel and confirm again resolves every unsubmitted URL afresh', (tester) async {
     tester.view.physicalSize = const Size(900, 1000);
     tester.view.devicePixelRatio = 1;
