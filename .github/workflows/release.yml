@@ -57,10 +57,12 @@ jobs:
       - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-      - name: HTTP and updater tests
+      - name: Download, queue, deletion and updater tests
         run: |
           go test -tags nosqlite -count=1 ./internal/protocol/http ./pkg/protocol/http ./cmd/updater
           go test -tags nosqlite -race -run 'Test(SplitAtReadBoundary|StealSize|HelpLongestRange|HelpUsesRecentRequestLatency|Fetcher_(DownloadRetry|StatsExposesCompletedResolvePrefetch|ChunkSplitDuringInFlightWrite))$' ./internal/protocol/http
+          go test -tags nosqlite -count=1 -run '^TestDelete(AllTasks.*|TasksByStatues|TaskForce)$' ./pkg/rest
+          go test -tags nosqlite -race -run '^Test(QueueDrainsAfterHTTPFailure|ContinueAllDoesNotDuplicateQueue|ReducedLimitQueuesNewTasks|DeletePreservesReusedOutput|DeleteRestoredFolderPreservesNestedTask|Downloader_TaskGroupDeletePreservesSharedFiles)$' ./pkg/download
       - name: Flutter checks
         working-directory: ui/flutter
         run: |
@@ -120,6 +122,9 @@ jobs:
       - uses: actions/setup-go@v5.6.0
         with:
           go-version: ${{ env.GO_VERSION }}
+      - name: Test selective BT downloads and file conflict recovery on Windows
+        if: matrix.arch == 'amd64'
+        run: go test -tags nosqlite -count=1 -run '^TestBT(DownloadSelectedFiles|DownloadConflictRetryRecovers|ProgressOnlyCountsVerifiedFileBytes)$' ./internal/protocol/bt
       - name: Ensure unzip is available for Flutter
         if: matrix.os == 'windows-2022'
         shell: bash
