@@ -37,10 +37,8 @@ const (
 	readTimeout           = 15 * time.Second
 	minFastFailTimeout    = int64(3 * time.Second) // Minimum timeout for fast-fail retry
 
-	// Work stealing parameters
-	// When a connection finishes its chunk, it can "steal" work from slow connections.
-	stealThresholdSeconds = 3          // Only steal if victim needs > 3 seconds to finish
-	stealMinChunkSize     = 512 * 1024 // Min steal size: 512KB (avoid tiny chunks)
+	stealMinChunkSize = 512 * 1024
+	minStealGain      = 100 * time.Millisecond
 )
 
 // connReadBufferSize is the read buffer each connection allocates once and
@@ -1808,6 +1806,9 @@ func (f *Fetcher) downloadChunkOnce(conn *connection, client *http.Client, buf [
 
 	f.connMu.Lock()
 	conn.State = connDownloading
+	conn.lastSpeedCheck = time.Now().UnixNano()
+	conn.lastSpeedDownload = conn.Downloaded
+	conn.speed = 0
 	conn.failed = false
 	conn.retryTimes = 0
 	f.connMu.Unlock()
@@ -1888,17 +1889,14 @@ func (f *Fetcher) downloadChunkOnce(conn *connection, client *http.Client, buf [
 				f.connMu.Lock()
 				conn.Chunk.pending -= int64(len(data))
 				conn.Chunk.Downloaded += int64(len(data))
+				// After a split at an exact buffer boundary the next read belongs to the helper.
+				if rangeRequested && rangeEnd != nil && !conn.Chunk.openEnded() && *conn.Chunk.End < *rangeEnd && conn.Chunk.remain() == 0 {
+					finished = true
+				}
 				conn.Downloaded += int64(len(data))
-				// Update connection speed periodically
 				now := time.Now().UnixNano()
-				if conn.lastSpeedCheck == 0 {
-					conn.lastSpeedCheck = now
-					conn.lastSpeedDownload = conn.Downloaded
-				} else if now-conn.lastSpeedCheck >= int64(500*time.Millisecond) {
-					elapsed := float64(now-conn.lastSpeedCheck) / float64(time.Second)
-					if elapsed > 0 {
-						conn.speed = int64(float64(conn.Downloaded-conn.lastSpeedDownload) / elapsed)
-					}
+				if elapsed := now - conn.lastSpeedCheck; elapsed >= int64(200*time.Millisecond) {
+					conn.speed = int64(float64(conn.Downloaded-conn.lastSpeedDownload) * float64(time.Second) / float64(elapsed))
 					conn.lastSpeedCheck = now
 					conn.lastSpeedDownload = conn.Downloaded
 				}
@@ -2357,54 +2355,61 @@ func (f *Fetcher) runConnectionFallback(conn *connection, failed error) {
 	}
 }
 
-// helpOtherConnection implements work stealing: when a connection finishes its chunk,
-// it looks for connections that need more than stealThresholdSeconds to finish and steals half of its work.
+// Finish both ranges together, accounting for the helper's request latency.
+func stealSize(remain, ownerRate, helperRate int64, latency time.Duration) int64 {
+	if remain < 2*stealMinChunkSize {
+		return 0
+	}
+	if ownerRate <= 0 {
+		ownerRate = helperRate
+	}
+	if ownerRate <= 0 {
+		return remain / 2
+	}
+	if helperRate <= 0 {
+		helperRate = ownerRate
+	}
+	owner, helper := float64(ownerRate), float64(helperRate)
+	share := (float64(remain) - owner*latency.Seconds()) * (helper / (owner + helper))
+	if share < stealMinChunkSize || share/owner < minStealGain.Seconds() {
+		return 0
+	}
+	return min(int64(share), remain-connReadBufferSize)
+}
+
 func (f *Fetcher) helpOtherConnection(helper *connection) bool {
 	f.connMu.Lock()
 	defer f.connMu.Unlock()
 
-	// Find the connection with longest remaining time
-	var slowestConn *connection
-	var maxRemainSeconds int64
+	latency := time.Duration(f.maxConnTime.Load())
+	var target *connection
+	var take int64
+	var longest float64
 	for _, r := range f.connections {
-		if r == helper || r.Completed || r.State == connFailed {
+		if r == helper || r.Completed || r.State != connDownloading || r.Chunk.openEnded() {
 			continue
 		}
-		if r.Chunk.openEnded() {
-			continue
-		}
-
 		remain := r.Chunk.remain()
-		if remain < stealMinChunkSize {
+		share := stealSize(remain, r.speed, helper.speed, latency)
+		if share == 0 {
 			continue
 		}
-
-		// Calculate remaining time in seconds for this connection
-		var remainSeconds int64
-		if r.speed > 0 {
-			remainSeconds = remain / r.speed
-		} else {
-			// Speed unknown, assume it needs help if chunk is large enough
-			remainSeconds = stealThresholdSeconds + 1
+		rate := r.speed
+		if rate <= 0 {
+			rate = max(helper.speed, 1)
 		}
-
-		// Only consider if it needs more than threshold seconds to finish
-		if remainSeconds > stealThresholdSeconds && remainSeconds > maxRemainSeconds {
-			slowestConn = r
-			maxRemainSeconds = remainSeconds
+		if eta := float64(remain) / float64(rate); eta > longest {
+			target, take, longest = r, share, eta
 		}
 	}
-
-	if slowestConn == nil {
+	if target == nil {
 		return false
 	}
 
-	// Re-calculate the chunk range: steal half of the remaining work
-	chunkEnd := *slowestConn.Chunk.End
-	helper.Chunk.Begin = chunkEnd - slowestConn.Chunk.remain()/2
-	helper.Chunk.setEnd(chunkEnd)
-	helper.Chunk.Downloaded = 0
-	slowestConn.Chunk.setEnd(helper.Chunk.Begin - 1)
+	end := *target.Chunk.End
+	helper.Chunk = newChunk(end-take+1, end)
+	helper.State = connConnecting
+	target.Chunk.setEnd(end - take)
 	return true
 }
 
