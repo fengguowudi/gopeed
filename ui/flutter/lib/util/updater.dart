@@ -113,7 +113,7 @@ Future<void> updateApp(
     assetPath = path.join((await getTemporaryDirectory()).path, assetName);
     final urls = await service.getMirrorCandidates(
       'github',
-      'https://github.com/GopeedLab/gopeed/releases/download/v${versionInfo.version}/$assetName',
+      '${AppUpdateClient.releaseBaseUrl}/download/v${versionInfo.version}/$assetName',
     );
     await downloadFromCandidates(urls, assetPath, expectedSha256: expectedSha256, onReceiveProgress: onProgress);
   }
@@ -122,7 +122,6 @@ Future<void> updateApp(
     case UpdateChannel.windowsInstaller:
     case UpdateChannel.windowsPortable:
     case UpdateChannel.macosDmg:
-    case UpdateChannel.linuxSnap:
     case UpdateChannel.linuxDeb:
       final updaterPath = await Util.homePathJoin(_updaterBinaryName);
       if (!await File(updaterPath).exists()) {
@@ -143,7 +142,8 @@ Future<void> updateApp(
       ]);
     case UpdateChannel.androidApk:
       await InstallPlugin.installApk(assetPath);
-    // The sandbox cannot start a host terminal to run flatpak update.
+    // Store updates may install the upstream distribution instead of this fork.
+    case UpdateChannel.linuxSnap:
     case UpdateChannel.linuxFlathub:
     case UpdateChannel.linuxAppImage:
     case UpdateChannel.linuxRpm:

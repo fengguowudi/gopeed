@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gopeed/api/api.dart' as api;
-import 'package:gopeed/api/gopeed_site_api.dart';
 import 'package:gopeed/core/network/app_update_client.dart';
 import 'package:gopeed/core/network/gopeed/gopeed_transport.dart';
 
@@ -18,10 +17,7 @@ void main() {
     dio = Dio();
     adapter = _Adapter();
     dio.httpClientAdapter = adapter;
-    updates = AppUpdateClient(
-      client: dio,
-      site: GopeedSiteApi(client: dio),
-    );
+    updates = AppUpdateClient(client: dio);
   });
   tearDown(() {
     dio.close(force: true);
@@ -33,13 +29,13 @@ void main() {
 
   test('update metadata comes directly from the official GitHub API without mirror lookup', () async {
     adapter.reply = (_, _) async => _json([
-      {'tag_name': 'v2.0.0', 'body': 'notes'},
+      {'tag_name': 'v2.0.0', 'body': 'notes', 'html_url': 'https://github.com/GopeedLab/gopeed/releases/tag/v2.0.0'},
     ]);
     final info = await updates.check('1.0.0');
     expect(info!.version, '2.0.0');
     expect(info.changeLog, 'notes');
-    expect(info.releaseUrl, 'https://github.com/GopeedLab/gopeed/releases/tag/v2.0.0');
-    expect(adapter.requests.single.uri.toString(), AppUpdateClient.releasesUrl);
+    expect(info.releaseUrl, 'https://github.com/fengguowudi/gopeed/releases/tag/v2.0.0');
+    expect(adapter.requests.single.uri.toString(), 'https://api.github.com/repos/fengguowudi/gopeed/releases?per_page=10');
   });
 
   test('release asset hashes are bound to the selected release and exact file name', () async {
@@ -68,22 +64,10 @@ void main() {
     expect(adapter.requests.single.followRedirects, isFalse);
   });
 
-  test('the official website fallback preserves asset digests', () async {
-    final checksum = 'e' * 64;
-    adapter.reply = (request, _) async => request.uri.host == 'api.github.com'
-        ? _json({'message': 'rate limited'}, status: 403)
-        : _json([
-            {
-              'tag_name': 'v2.0.0',
-              'assets': [
-                {'name': 'package.dmg', 'digest': 'sha256:$checksum'},
-              ],
-            },
-          ]);
-    final info = (await updates.check('1.0.0'))!;
-    expect(info.assetSha256, {'package.dmg': checksum});
-    expect(adapter.requests.map((request) => request.uri.host), ['api.github.com', 'gopeed.com']);
-    expect(adapter.requests.every((request) => !request.followRedirects), isTrue);
+  test('a rate limit is reported without switching to the upstream project', () async {
+    adapter.reply = (_, _) async => _json({'message': 'rate limited'}, status: 403);
+    await expectLater(updates.check('1.0.0'), throwsA(isA<DioException>()));
+    expect(adapter.requests.single.uri.host, 'api.github.com');
   });
 
   test('API redirects fail instead of obtaining metadata from another host', () async {
@@ -95,25 +79,10 @@ void main() {
       },
     );
     await expectLater(updates.check('1.0.0'), throwsA(isA<DioException>()));
-    expect(adapter.requests.map((request) => request.uri.host), ['api.github.com', 'gopeed.com']);
-    expect(adapter.requests.every((request) => !request.followRedirects), isTrue);
+    expect(adapter.requests.single.followRedirects, isFalse);
   });
 
-  test('website fallback runs once after the official GitHub request fails', () async {
-    adapter.reply = (request, _) async => switch (request.uri.host) {
-      'api.github.com' => _json({'message': 'rate limited'}, status: 403),
-      _ => _json([
-        {'tag_name': 'v2.0.0'},
-      ]),
-    };
-    expect((await updates.check('1.0.0'))!.version, '2.0.0');
-    expect(adapter.requests.map((request) => request.uri.host), ['api.github.com', 'gopeed.com']);
-    final website = adapter.requests.where((r) => r.uri.host == 'gopeed.com').single;
-    expect(website.method, 'GET');
-    expect(website.uri.toString(), 'https://gopeed.com/api/releases?per_page=10');
-  });
-
-  test('invalid GitHub metadata falls back to valid website metadata', () async {
+  test('malformed release data cannot trigger an upstream fallback', () async {
     for (final invalid in [
       null,
       '<html>error</html>',
@@ -123,13 +92,9 @@ void main() {
       ],
     ]) {
       adapter.requests.clear();
-      adapter.reply = (request, _) async => request.uri.host == 'api.github.com'
-          ? _json(invalid)
-          : _json([
-              {'tag_name': 'v2.0.0'},
-            ]);
-      expect((await updates.check('1.0.0'))!.version, '2.0.0');
-      expect(adapter.requests.map((request) => request.uri.host), ['api.github.com', 'gopeed.com']);
+      adapter.reply = (_, _) async => _json(invalid);
+      await expectLater(updates.check('1.0.0'), throwsFormatException);
+      expect(adapter.requests.single.uri.host, 'api.github.com');
     }
   });
 
@@ -145,23 +110,6 @@ void main() {
       expect(await updates.check('1.0.0'), isNull);
       expect(adapter.requests.single.uri.host, 'api.github.com');
     }
-  });
-
-  test('null, objects, invalid releases and failed website responses propagate', () async {
-    for (final invalid in [
-      null,
-      {'message': 'error'},
-      [
-        {'tag_name': 'not a version'},
-      ],
-    ]) {
-      adapter.requests.clear();
-      adapter.reply = (_, _) async => _json(invalid);
-      await expectLater(updates.check('1.0.0'), throwsFormatException);
-      expect(adapter.requests.map((r) => r.uri.host), ['api.github.com', 'gopeed.com']);
-    }
-    adapter.reply = (_, _) async => _json({}, status: 503);
-    await expectLater(updates.check('1.0.0'), throwsA(isA<DioException>()));
   });
 
   test('SemVer selection preserves stable and same-series preview rules', () async {

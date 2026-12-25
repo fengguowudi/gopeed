@@ -552,7 +552,7 @@ packages:
     dependency: "direct main"
     description:
       path: flutter_local_notifications
-      ref: windows-fixCrashPushNotificationServiceUnavailable
+      ref: f05acf0ba38f5bd869078edc0a8783746a3385f2
       resolved-ref: f05acf0ba38f5bd869078edc0a8783746a3385f2
       url: "https://github.com/j-bibodi/flutter_local_notifications.git"
     source: git
@@ -585,7 +585,7 @@ packages:
     dependency: "direct overridden"
     description:
       path: flutter_local_notifications_windows
-      ref: windows-fixCrashPushNotificationServiceUnavailable
+      ref: f05acf0ba38f5bd869078edc0a8783746a3385f2
       resolved-ref: f05acf0ba38f5bd869078edc0a8783746a3385f2
       url: "https://github.com/j-bibodi/flutter_local_notifications.git"
     source: git
@@ -1072,14 +1072,13 @@ packages:
     source: hosted
     version: "4.4.0"
   permission_handler_windows:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: permission_handler_windows
-      ref: "35fc72c30262b9b49e1965b48a7524b44ba9daa7"
-      resolved-ref: "35fc72c30262b9b49e1965b48a7524b44ba9daa7"
-      url: "https://github.com/monkeyWie/flutter-permission-handler.git"
-    source: git
-    version: "0.2.1"
+      name: permission_handler_windows
+      sha256: "210031f00c32d61038fb4175d82dd874a426bfbae2c2af774bd4e5abb5cac755"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.4"
   petitparser:
     dependency: transitive
     description:

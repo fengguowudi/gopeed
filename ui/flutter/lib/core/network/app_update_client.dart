@@ -1,8 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:pub_semver/pub_semver.dart';
 
-import '../../api/gopeed_site_api.dart';
-
 class VersionInfo {
   const VersionInfo({
     required this.version,
@@ -18,18 +16,17 @@ class VersionInfo {
   final Map<String, String> assetSha256;
 }
 
-/// Query the official GitHub API directly, then the independent website API
-/// only if the GitHub request or its response validation fails.
+/// Never fall back to the upstream website: it serves a different distribution.
 class AppUpdateClient {
-  AppUpdateClient({Dio? client, GopeedSiteApi? site})
+  AppUpdateClient({Dio? client})
     : _client =
           client ??
-          Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 30))),
-      _site = site ?? GopeedSiteApi.instance;
+          Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 30)));
 
-  static const releasesUrl = 'https://api.github.com/repos/GopeedLab/gopeed/releases?per_page=10';
+  static const _repository = 'fengguowudi/gopeed';
+  static const releaseBaseUrl = 'https://github.com/$_repository/releases';
+  static const releasesUrl = 'https://api.github.com/repos/$_repository/releases?per_page=10';
   final Dio _client;
-  final GopeedSiteApi _site;
 
   Future<List<_Release>> _fetchGithubReleases() async {
     final cancel = CancelToken();
@@ -46,12 +43,7 @@ class AppUpdateClient {
   Future<VersionInfo?> check(String currentVersion) async {
     final current = _parseVersion(currentVersion);
     if (current == null) throw FormatException('Invalid current application version', currentVersion);
-    List<_Release> releases;
-    try {
-      releases = await _fetchGithubReleases();
-    } catch (_) {
-      releases = _decodeReleases(await _site.getReleases());
-    }
+    final releases = await _fetchGithubReleases();
     _Release? selected;
     for (final release in releases) {
       final version = release.version;
@@ -70,9 +62,7 @@ class AppUpdateClient {
       version: selected.tag.replaceFirst(RegExp(r'^v'), ''),
       changeLog: selected.body,
       assetSha256: Map.unmodifiable(selected.assetSha256),
-      releaseUrl: selected.url.isEmpty
-          ? 'https://github.com/GopeedLab/gopeed/releases/tag/${selected.tag}'
-          : selected.url,
+      releaseUrl: '$releaseBaseUrl/tag/${selected.tag}',
     );
   }
 }
@@ -102,7 +92,6 @@ List<_Release> _decodeReleases(dynamic data) {
         draft: entry['draft'] == true,
         prerelease: entry['prerelease'] == true,
         body: entry['body'] as String? ?? '',
-        url: entry['html_url'] as String? ?? '',
         assetSha256: _decodeAssetSha256(entry['assets']),
       ),
     );
@@ -134,7 +123,6 @@ class _Release {
     required this.draft,
     required this.prerelease,
     required this.body,
-    required this.url,
     required this.assetSha256,
   });
   final String tag;
@@ -142,6 +130,5 @@ class _Release {
   final bool draft;
   final bool prerelease;
   final String body;
-  final String url;
   final Map<String, String> assetSha256;
 }
