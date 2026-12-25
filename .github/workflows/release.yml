@@ -250,7 +250,7 @@ jobs:
           path: ui/flutter/build/windows/Output/Gopeed-*
           if-no-files-found: error
   build-macos-amd64-lib:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     needs: [get-release]
     permissions:
       contents: read
@@ -267,11 +267,18 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
       - name: Build
         env:
+          GOARCH: amd64
+          CGO_ENABLED: '1'
+          CC: clang -arch x86_64
+          CXX: clang++ -arch x86_64
           VERSION: ${{ needs.get-release.outputs.version }}
         run: |
           go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o libgopeed.dylib github.com/GopeedLab/gopeed/bind/desktop
           go build -ldflags="-w -s" github.com/GopeedLab/gopeed/cmd/host
           go build -ldflags="-w -s" github.com/GopeedLab/gopeed/cmd/updater
+          for binary in libgopeed.dylib host updater; do
+            lipo "$binary" -verify_arch x86_64
+          done
       - uses: actions/upload-artifact@v4.6.2
         with:
           name: macos-amd64-lib
@@ -287,6 +294,7 @@ jobs:
       CGO_CFLAGS: "-O2 -g -mmacosx-version-min=13.0"
       CGO_CXXFLAGS: "-O2 -g -mmacosx-version-min=13.0"
     strategy:
+      fail-fast: false
       matrix:
         channel: [arm64, amd64, universal]
     needs: [get-release, build-macos-amd64-lib]
@@ -357,6 +365,7 @@ jobs:
   build-linux:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-22.04-arm]
     needs: [get-release]
@@ -443,6 +452,8 @@ jobs:
           dependency_overrides:
             flutter_app_packager:
               path: ../flutter_app_packager
+            # 3.4.10 references typed-data views removed in Dart 3.5.
+            archive: 3.6.1
           EOF
           dart pub global activate --source path "$distributor_package"
           flutter_distributor release --name linux
