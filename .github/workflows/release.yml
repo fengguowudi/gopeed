@@ -249,55 +249,14 @@ jobs:
           name: desktop-windows-${{ matrix.arch }}
           path: ui/flutter/build/windows/Output/Gopeed-*
           if-no-files-found: error
-  build-macos-amd64-lib:
-    runs-on: macos-latest
-    needs: [get-release]
-    permissions:
-      contents: read
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-      CGO_CFLAGS: "-O2 -g -mmacosx-version-min=13.0"
-      CGO_CXXFLAGS: "-O2 -g -mmacosx-version-min=13.0"
-    steps:
-      - uses: actions/checkout@v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5.6.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: Build
-        env:
-          GOARCH: amd64
-          CGO_ENABLED: '1'
-          CC: clang -arch x86_64
-          CXX: clang++ -arch x86_64
-          VERSION: ${{ needs.get-release.outputs.version }}
-        run: |
-          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o libgopeed.dylib github.com/GopeedLab/gopeed/bind/desktop
-          go build -ldflags="-w -s" github.com/GopeedLab/gopeed/cmd/host
-          go build -ldflags="-w -s" github.com/GopeedLab/gopeed/cmd/updater
-          for binary in libgopeed.dylib host updater; do
-            lipo "$binary" -verify_arch x86_64
-          done
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: macos-amd64-lib
-          path: |
-            libgopeed.dylib
-            host
-            updater
+
   build-macos:
+    needs: get-release
     runs-on: macos-latest
     env:
       VERSION: ${{ needs.get-release.outputs.version }}
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-      CGO_CFLAGS: "-O2 -g -mmacosx-version-min=13.0"
-      CGO_CXXFLAGS: "-O2 -g -mmacosx-version-min=13.0"
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: [arm64, amd64, universal]
-    needs: [get-release, build-macos-amd64-lib]
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      CGO_ENABLED: '1'
     steps:
       - uses: actions/checkout@v4.4.0
         with:
@@ -308,60 +267,54 @@ jobs:
       - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-      - uses: actions/download-artifact@v4.3.0
-        with:
-          name: macos-amd64-lib
-          path: ui/flutter/lib-amd64
-      - if: ${{ matrix.channel == 'arm64' }}
-        name: Build Arm64 Libraries
+      - name: Build Intel and Apple Silicon binaries on one Mac
         run: |
-          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o ui/flutter/macos/Frameworks/libgopeed.dylib github.com/GopeedLab/gopeed/bind/desktop
-          go build -ldflags="-w -s" -o ui/flutter/assets/exec/host github.com/GopeedLab/gopeed/cmd/host
-          go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater github.com/GopeedLab/gopeed/cmd/updater
-      - if: ${{ matrix.channel == 'amd64' }}
-        name: Build Amd64 Libraries
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            cpu=$arch
+            if [[ $arch == amd64 ]]; then cpu=x86_64; fi
+            export GOARCH=$arch CC="clang -arch $cpu" CXX="clang++ -arch $cpu"
+            out="$RUNNER_TEMP/$arch"
+            mkdir -p "$out"
+            go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o "$out/libgopeed.dylib" ./bind/desktop
+            go build -ldflags='-w -s' -o "$out/host" ./cmd/host
+            go build -ldflags='-w -s' -o "$out/updater" ./cmd/updater
+          done
+          mkdir -p "$RUNNER_TEMP/universal"
+          for binary in libgopeed.dylib host updater; do
+            lipo -create "$RUNNER_TEMP/amd64/$binary" "$RUNNER_TEMP/arm64/$binary" -output "$RUNNER_TEMP/universal/$binary"
+            lipo "$RUNNER_TEMP/universal/$binary" -verify_arch x86_64 arm64
+          done
+      - name: Package all three DMGs
+        working-directory: ui/flutter
         run: |
-          mkdir -p ui/flutter/macos/Frameworks
-
-          cp ui/flutter/lib-amd64/libgopeed.dylib ui/flutter/macos/Frameworks/libgopeed.dylib
-          cp ui/flutter/lib-amd64/host ui/flutter/assets/exec/host
-          cp ui/flutter/lib-amd64/updater ui/flutter/assets/exec/updater
-      - if: ${{ matrix.channel == 'universal' }}
-        name: Build Universal Libraries
-        run: |
-          mkdir -p ui/flutter/macos/Frameworks
-
-          # arm64 lib
-          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o ui/flutter/.temp/libgopeed.dylib.arm64 github.com/GopeedLab/gopeed/bind/desktop
-          go build -ldflags="-w -s" -o ui/flutter/.temp/host.arm64 github.com/GopeedLab/gopeed/cmd/host
-          go build -ldflags="-w -s" -o ui/flutter/.temp/updater.arm64 github.com/GopeedLab/gopeed/cmd/updater
-
-          # amd64 lib
-          cp ui/flutter/lib-amd64/libgopeed.dylib ui/flutter/.temp/libgopeed.dylib.amd64
-          cp ui/flutter/lib-amd64/host ui/flutter/.temp/host.amd64
-          cp ui/flutter/lib-amd64/updater ui/flutter/.temp/updater.amd64
-
-          # universal lib
-          lipo -create -output ui/flutter/macos/Frameworks/libgopeed.dylib ui/flutter/.temp/libgopeed.dylib.arm64 ui/flutter/.temp/libgopeed.dylib.amd64
-          lipo -create -output ui/flutter/assets/exec/host ui/flutter/.temp/host.arm64 ui/flutter/.temp/host.amd64
-          lipo -create -output ui/flutter/assets/exec/updater ui/flutter/.temp/updater.arm64 ui/flutter/.temp/updater.amd64
-      - name: Build
-        run: |
-          cd ui/flutter
-          flutter build macos --release --dart-define=UPDATE_CHANNEL=macosDmg
-          cd build/macos/Build/Products/Release
-          mkdir dist image
-          mv Gopeed.app image/
-          ln -s /Applications image/Applications
-          cp "$GITHUB_WORKSPACE/LICENSE" image/
-          suffix="-${{ matrix.channel }}"
-          if [[ "$suffix" == -universal ]]; then suffix=''; fi
-          hdiutil create -volname Gopeed -srcfolder image -format UDZO "dist/Gopeed-v$VERSION-macos$suffix.dmg"
+          set -euo pipefail
+          mkdir -p macos/Frameworks dist
+          for arch in arm64 amd64 universal; do
+            cp "$RUNNER_TEMP/$arch/libgopeed.dylib" macos/Frameworks/
+            cp "$RUNNER_TEMP/$arch/host" "$RUNNER_TEMP/$arch/updater" assets/exec/
+            flutter build macos --release --dart-define=UPDATE_CHANNEL=macosDmg
+            image="$RUNNER_TEMP/image-$arch"
+            mkdir "$image"
+            mv build/macos/Build/Products/Release/Gopeed.app "$image/"
+            framework="$image/Gopeed.app/Contents/Frameworks/libgopeed.dylib"
+            case "$arch" in
+              amd64) lipo "$framework" -verify_arch x86_64 ;;
+              arm64) lipo "$framework" -verify_arch arm64 ;;
+              universal) lipo "$framework" -verify_arch x86_64 arm64 ;;
+            esac
+            ln -s /Applications "$image/Applications"
+            cp "$GITHUB_WORKSPACE/LICENSE" "$image/"
+            suffix="-$arch"
+            if [[ $arch == universal ]]; then suffix=''; fi
+            hdiutil create -volname Gopeed -srcfolder "$image" -format UDZO "dist/Gopeed-v$VERSION-macos$suffix.dmg"
+          done
       - uses: actions/upload-artifact@v4.6.2
         with:
-          name: desktop-macos-${{ matrix.channel }}
-          path: ui/flutter/build/macos/Build/Products/Release/dist/*.dmg
+          name: desktop-macos
+          path: ui/flutter/dist/*.dmg
           if-no-files-found: error
+
   build-linux:
     runs-on: ${{ matrix.os }}
     strategy:
