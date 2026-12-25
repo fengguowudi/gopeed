@@ -427,7 +427,7 @@ void rebaseSeededBuiltinCategoryPaths(DownloaderConfig config, {required String 
     if (!path.equals(_forwardSlash(category.path), path.join(from, dirName))) {
       continue;
     }
-    category.path = path.join(to, dirName);
+    category.path = path.posix.join(to, dirName);
   }
 }
 

@@ -15,6 +15,7 @@ class StoreExtensionCache {
   File get _file => File(path.join(directory ?? Util.getStorageDir(), 'store-extensions.json'));
 
   Future<List<dynamic>> _read() async {
+    if (directory == null && !Util.hasStorageDir) return [];
     try {
       return jsonDecode(await _file.readAsString()) as List<dynamic>;
     } on FileSystemException {
@@ -32,7 +33,7 @@ class StoreExtensionCache {
   }
 
   Future<void> merge(List<dynamic> page) {
-    if (directory == null && !Util.isDesktop()) return Future.value();
+    if (directory == null && (!Util.isDesktop() || !Util.hasStorageDir)) return Future.value();
     return _pending = _pending.then((_) async {
       try {
         final items = <String, dynamic>{

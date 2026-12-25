@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'package:uuid/uuid.dart';
-import 'package:path/path.dart' as path;
 
 import '../../../api/model/create_task_batch.dart';
 import '../../../api/model/options.dart';
@@ -11,6 +10,7 @@ import '../../../api/model/resource.dart';
 import '../../../api/model/resolve_result.dart';
 import '../../../api/model/resolve_task.dart';
 import '../../../core/capabilities/gopeed_capability.dart';
+import '../../../core/utils/download_path.dart';
 import 'download_options.dart';
 
 /// IDs identify sources within one preview and are never sent as group IDs.
@@ -260,7 +260,7 @@ class PendingDownload {
       if (selection != null && !selection.valid) throw StateError('Invalid extension download options');
       member.name = files.length == 1 && options.name.isNotEmpty ? options.name : selection?.fileName ?? file.name;
       final segments = [...parentSegments, if (file.path.isNotEmpty) file.path];
-      member.path = segments.isEmpty ? '' : path.joinAll(segments);
+      member.path = joinDownloadPath(segments);
       // The selected parent directory is persisted separately from members.
       member.asDefaultPath = false;
       member.skipAutoCategorize = skipAutoCategorize;

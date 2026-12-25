@@ -59,6 +59,8 @@ class Util {
     _storageDir = storageDir;
   }
 
+  static bool get hasStorageDir => _storageDir != null && _storageDir!.isNotEmpty;
+
   static String getStorageDir() {
     return _storageDir!;
   }

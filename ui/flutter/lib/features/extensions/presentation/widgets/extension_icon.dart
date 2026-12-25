@@ -40,7 +40,7 @@ ExtensionIconSource resolveExtensionIconSource(ExtensionListItem item, {bool? we
     final rootDirectory = installed.devMode
         ? installed.devPath
         : path.join(storageDirectory ?? Util.getStorageDir(), 'extensions', installed.identity);
-    return ExtensionIconSource(ExtensionIconSourceKind.file, path.join(rootDirectory, icon));
+    return ExtensionIconSource(ExtensionIconSourceKind.file, path.join(rootDirectory, path.normalize(icon)));
   }
 
   final remoteIcon = item.store?.icon?.trim() ?? '';

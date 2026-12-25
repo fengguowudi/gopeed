@@ -3401,9 +3401,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final rename = find.byKey(const ValueKey('create-task-rename-input'));
-    final directory = find.byKey(const ValueKey('create-task-directory-input'));
+    final directory = find.byKey(const ValueKey('create-task-directory-component'));
     expect(tester.getRect(rename).top, greaterThan(tester.getRect(find.text('Rename')).bottom));
     expect(tester.getSize(directory).width, closeTo(342, 0.01));
+    final input = find.byKey(const ValueKey('create-task-directory-input'));
+    final recent = find.byKey(const ValueKey('create-task-recent-directories-button'));
+    expect(tester.getRect(input).right, lessThan(tester.getRect(recent).left));
     await tester.ensureVisible(find.text('Advanced'));
     await tester.tap(find.text('Advanced'));
     await tester.pumpAndSettle();

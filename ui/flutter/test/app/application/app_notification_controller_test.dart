@@ -306,7 +306,7 @@ void main() {
       NotificationResponse(
         notificationResponseType: NotificationResponseType.selectedNotificationAction,
         actionId: 'open_folder',
-        payload: '{"path":"$existingPath"}',
+        payload: jsonEncode({'path': existingPath}),
       ),
     );
     expect(notifier.revealedFolders, [existingPath]);

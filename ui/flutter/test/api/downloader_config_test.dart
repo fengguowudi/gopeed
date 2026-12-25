@@ -311,8 +311,8 @@ void main() {
 
       rebaseSeededBuiltinCategoryPaths(config, oldDir: '/dl', newDir: '/data');
 
-      expect(config.categories[0].path, path.join('/data', 'Music'));
-      expect(config.categories[1].path, path.join('/data', 'Video'));
+      expect(config.categories[0].path, '/data/Music');
+      expect(config.categories[1].path, '/data/Video');
       expect(config.categories[2].path, path.join('/dl', 'Document'));
       expect(config.categories[3].path, path.join('/dl', 'Mine'));
     });

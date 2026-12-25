@@ -6,6 +6,7 @@ import '../../../api/model/request.dart';
 import '../../../api/model/task.dart' as api_task;
 import '../../../core/icons/gopeed_icons.dart';
 import '../../../core/utils/byte_size_formatter.dart';
+import '../../../core/utils/download_path.dart';
 import '../../../core/utils/transfer_rate_formatter.dart';
 
 enum TaskStatus { downloading, completed, paused, failed }
@@ -175,7 +176,7 @@ class TaskRecord {
     final fileName = (name == null || name.isEmpty) ? task.meta.req.url : name;
     final rawUrl = task.meta.req.rawUrl;
     final displayUrl = rawUrl != null && rawUrl.isNotEmpty ? rawUrl : task.meta.req.url;
-    final storagePath = task.meta.opts.path.isEmpty ? fileName : path.join(task.meta.opts.path, fileName);
+    final storagePath = task.meta.opts.path.isEmpty ? fileName : joinDownloadPath([task.meta.opts.path, fileName]);
 
     return TaskRecord(
       id: task.id,
