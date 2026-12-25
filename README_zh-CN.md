@@ -106,7 +106,7 @@ await fetch(`${baseUrl}/api/v1/tasks/batch`, {
 
 ## ⬇️ 下载
 
-- [本仓库桌面版（Windows、Linux、macOS）](https://github.com/fengguowudi/gopeed/releases/latest)：可用 `SHA256SUMS` 校验安装包。应用只从本仓库检查更新。
+- [本仓库桌面版（Windows、Linux、macOS）](https://github.com/fengguowudi/gopeed/releases/latest)。应用只从本仓库检查更新。
 - 命令行、移动端等其他版本见[上游发布页](https://github.com/GopeedLab/gopeed/releases/latest)。
 
 ### 🛠️ 命令行工具

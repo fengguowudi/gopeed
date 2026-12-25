@@ -458,9 +458,8 @@ jobs:
             dpkg-deb --info "$prefix-linux-$arch.deb"
           done
           test -s "Gopeed-$TAG-macos.dmg"
-          sha256sum Gopeed-"$TAG"-* > SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -eq 15
-          sha256sum -c SHA256SUMS
+          assets=(Gopeed-"$TAG"-*)
+          test "${#assets[@]}" -eq 15
       - name: Publish stable release
         if: github.event_name == 'push' || inputs.publish
         working-directory: dist
@@ -476,4 +475,4 @@ jobs:
             gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
             args=(--verify-tag --generate-notes)
           fi
-          gh release create "$TAG" --title "Gopeed $TAG" "${args[@]}" Gopeed-"$TAG"-* SHA256SUMS
+          gh release create "$TAG" --title "Gopeed $TAG" "${args[@]}" Gopeed-"$TAG"-*

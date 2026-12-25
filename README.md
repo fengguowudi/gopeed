@@ -106,7 +106,7 @@ After installation, use the returned identity with `get_extension`. For a resolv
 
 ## ⬇️ Download
 
-- [Desktop builds of this fork: Windows, Linux and macOS](https://github.com/fengguowudi/gopeed/releases/latest). Verify your download against `SHA256SUMS`. Updates are checked against this fork only.
+- [Desktop builds of this fork: Windows, Linux and macOS](https://github.com/fengguowudi/gopeed/releases/latest). Updates are checked against this fork only.
 - [Upstream releases](https://github.com/GopeedLab/gopeed/releases/latest) for the CLI, mobile and other editions.
 
 ### 🛠️ Command-line tool
