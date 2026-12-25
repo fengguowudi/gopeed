@@ -167,6 +167,8 @@ func (f *Fetcher) Start() (err error) {
 	}
 	hashes, err := f.storage.bind(storage.NewFileClientOpts{
 		ClientBaseDir: path,
+		// Windows keeps mapped .part files locked even after CloseWriters.
+		DisableMmap: runtime.GOOS == "windows",
 		FilePathMaker: func(opts storage.FilePathMakerOpts) string {
 			_, name := torrentFileLayout(opts.Info, *opts.File)
 			return name
@@ -226,7 +228,7 @@ func (f *Fetcher) Start() (err error) {
 		}
 	}
 	if err := f.storage.pieceError(); err != nil {
-		return fmt.Errorf("torrent storage failed: %w", err)
+		return fmt.Errorf("torrent storage failed: %w", errors.Join(err, f.storage.closeWriters()))
 	}
 
 	files := f.torrent.Files()
@@ -590,7 +592,14 @@ func (f *Fetcher) finishDownload() (bool, error) {
 	for _, i := range f.meta.Opts.SelectFiles {
 		selected[i] = true
 	}
-	for i, file := range f.torrent.Files() {
+	files := f.torrent.Files()
+	// A shared piece can leave an unselected .part open, blocking removal on Windows.
+	if len(selected) < len(files) && f.storage != nil {
+		if err := f.storage.closeWriters(); err != nil {
+			return false, fmt.Errorf("close torrent writers: %w", err)
+		}
+	}
+	for i, file := range files {
 		if selected[i] {
 			continue
 		}

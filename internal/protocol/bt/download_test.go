@@ -286,8 +286,10 @@ func TestBTDownloadSelectedFiles(t *testing.T) {
 	btStart(t, f)
 	btAwaitDone(t, f)
 	fixture.AssertFiles(t, dir, filepath.Join("bundle", "nested", "b.bin"))
-	if _, err := os.Stat(filepath.Join(dir, "bundle", "a.bin")); !os.IsNotExist(err) {
-		t.Fatalf("unselected output remains: %v", err)
+	for _, name := range []string{"a.bin", "a.bin.part"} {
+		if _, err := os.Stat(filepath.Join(dir, "bundle", name)); !os.IsNotExist(err) {
+			t.Fatalf("unselected output %s remains: %v", name, err)
+		}
 	}
 	if f.Meta().Res.Size != 48*1024 {
 		t.Fatal("selected resource size is incorrect")

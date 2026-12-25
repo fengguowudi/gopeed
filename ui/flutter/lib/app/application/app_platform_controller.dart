@@ -32,6 +32,10 @@ import '../rpc/host_rpc_service.dart';
 import '../router/app_router.dart';
 import 'app_runtime_controller.dart';
 
+String startupExecutablePath(String path, {required bool windows}) {
+  return windows && path.contains(' ') ? '"$path"' : path;
+}
+
 final appPlatformControllerProvider = AsyncNotifierProvider<AppPlatformController, AppPlatformState>(
   AppPlatformController.new,
 );
@@ -305,8 +309,22 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
 
   Future<void> _initLaunchAtStartup() async {
     if (!(Util.isWindows() || Util.isLinux()) || Util.isFlatpak()) return;
-    launchAtStartup.setup(appName: packageInfo.appName, appPath: Platform.resolvedExecutable, args: const ['--hidden']);
+    final executable = Platform.resolvedExecutable;
+    final startupPath = startupExecutablePath(executable, windows: Util.isWindows());
+    void setup(String path) =>
+        launchAtStartup.setup(appName: packageInfo.appName, appPath: path, args: const ['--hidden']);
+
+    setup(startupPath);
     _launchAtStartup = await launchAtStartup.isEnabled();
+    if (!_launchAtStartup && startupPath != executable) {
+      // The plugin compares the exact command. Recognize old entries without rewriting them on startup.
+      setup(executable);
+      try {
+        _launchAtStartup = await launchAtStartup.isEnabled();
+      } finally {
+        setup(startupPath);
+      }
+    }
   }
 
   Future<void> setLaunchAtStartup(bool enabled) async {

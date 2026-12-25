@@ -10,6 +10,13 @@ import 'package:gopeed/core/common/start_config.dart';
 import 'package:gopeed/util/updater.dart';
 
 void main() {
+  test('Windows startup quotes only the executable when its path has spaces', () {
+    const path = r'C:\Program Files\下载工具\gopeed.exe';
+    expect(startupExecutablePath(path, windows: true), '"$path"');
+    expect(startupExecutablePath(r'C:\Gopeed\gopeed.exe', windows: true), r'C:\Gopeed\gopeed.exe');
+    expect(startupExecutablePath('/opt/Gopeed Desktop/gopeed', windows: false), '/opt/Gopeed Desktop/gopeed');
+  });
+
   test('runtime updates do not rebuild the platform controller', () async {
     final container = ProviderContainer(
       overrides: [
