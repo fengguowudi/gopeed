@@ -22,10 +22,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.gopeed.gopeed"
@@ -66,6 +62,12 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
 flutter {
     source = "../.."
 }
@@ -76,9 +78,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
-// shadcn_flutter 0.0.53 unconditionally declares every Geist font and all
-// country_flags assets. Android uses platform fonts below and Gopeed does not use
-// PhoneInput/CountryFlag, so keep those transitive assets out of release APKs.
+// Android uses platform fonts, so omit bundled Geist fonts and unused flag assets.
 val pruneReleaseFlutterAssets =
     tasks.register("pruneReleaseFlutterAssets") {
         dependsOn("compileFlutterBuildRelease")
