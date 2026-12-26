@@ -4,7 +4,7 @@ import 'package:gopeed/features/tasks/presentation/widgets/history_search_field.
 import 'package:gopeed/l10n/l10n.dart';
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS]) {
@@ -17,7 +17,7 @@ void main() {
           String? query;
           for (final width in [280.0, 360.0, 600.0]) {
             await tester.pumpWidget(
-              shad.ShadcnApp(
+              MaterialShadcnApp(
                 theme: AppTheme.light(),
                 materialTheme: AppTheme.materialLight(),
                 localizationsDelegates: AppLocalizations.localizationsDelegates,

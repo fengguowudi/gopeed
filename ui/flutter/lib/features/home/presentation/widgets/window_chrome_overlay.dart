@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../../../core/window/app_window_bootstrap.dart';
+
 import '../../../../shared/theme/app_palette.dart';
 import '../../../../shared/widgets/window/desktop_window_header.dart';
 import 'layout_constants.dart';
@@ -19,7 +21,7 @@ class WindowChromeOverlay extends StatelessWidget {
         children: [
           SizedBox(
             width: 64 + 264,
-            child: isWindowsDesktop ? const DragToMoveArea(child: SizedBox.expand()) : const SizedBox.shrink(),
+            child: isWindowsDesktop ? DragToMoveArea(window: AppWindowBootstrap.window, child: const SizedBox.expand()) : const SizedBox.shrink(),
           ),
           const Expanded(child: _WindowTaskbar()),
         ],
@@ -40,7 +42,7 @@ class _WindowTaskbar extends StatelessWidget {
       color: palette.bg,
       child: Row(
         children: [
-          Expanded(child: isWindowsDesktop ? const DragToMoveArea(child: SizedBox.expand()) : const SizedBox.shrink()),
+          Expanded(child: isWindowsDesktop ? DragToMoveArea(window: AppWindowBootstrap.window, child: const SizedBox.expand()) : const SizedBox.shrink()),
           if (isWindowsDesktop) const WindowCaptionControls(),
         ],
       ),

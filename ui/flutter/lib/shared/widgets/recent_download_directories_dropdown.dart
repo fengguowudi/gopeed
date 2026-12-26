@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
@@ -35,12 +35,11 @@ class RecentDownloadDirectoriesDropdown extends StatelessWidget {
 
   void _showDirectories(BuildContext context) {
     final items = normalizeRecentDownloadDirectories(directories);
-    const shad.PopoverOverlayHandler().show<void>(
-      context: context,
+    const shad.PopoverConfiguration(
       alignment: Alignment.topRight,
       anchorAlignment: Alignment.bottomRight,
-      offset: const Offset(0, AppDesignTokens.space4),
-      builder: (popoverContext) {
+      offset: Offset(0, AppDesignTokens.space4),
+    ).show<void>(context, (popoverContext) {
         final palette = AppPalette.of(popoverContext);
         final l10n = popoverContext.l10n;
         return shad.Card(

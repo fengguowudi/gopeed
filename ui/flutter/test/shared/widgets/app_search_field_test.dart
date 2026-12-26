@@ -2,14 +2,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' as material show AdaptiveTextSelectionToolbar, Icons;
+import 'package:material_ui/material_ui.dart' as material show AdaptiveTextSelectionToolbar, Icons;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gopeed/l10n/l10n.dart';
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_search_field.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final direction in TextDirection.values) {
@@ -100,7 +102,8 @@ Future<void> _pumpField(
   TextDirection direction = TextDirection.ltr,
 }) async {
   await tester.pumpWidget(
-    shad.ShadcnApp(
+    MaterialShadcnApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: AppTheme.light(),
       materialTheme: AppTheme.materialLight(),
       home: AppComponentThemes(

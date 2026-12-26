@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 import '../app/application/app_appearance_controller.dart';
 import '../core/window/app_window_bootstrap.dart';
@@ -67,7 +68,7 @@ class _ChildWindowAppState extends ConsumerState<ChildWindowApp> with WidgetsBin
     final locale = supportedLocaleFromConfig(appearance.locale);
 
     final type = widget.payload.type;
-    return shad.ShadcnApp(
+    return MaterialShadcnApp(
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => AppWindowBootstrap.subWindowTitle(type, context.l10n),
       theme: AppTheme.light(themeColor),

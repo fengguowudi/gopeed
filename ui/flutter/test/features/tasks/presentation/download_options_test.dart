@@ -12,7 +12,8 @@ import 'package:gopeed/core/capabilities/capability_rpc.dart';
 import 'package:gopeed/core/capabilities/gopeed_capability.dart';
 import 'package:gopeed/features/tasks/application/pending_download.dart';
 import 'package:gopeed/shared/widgets/app_tooltip.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' show AlertDialog, Icons, Select, Switch;
+import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:shadcn_flutter/shadcn_flutter.dart' show AlertDialog, Select, Switch;
 
 import 'resolve_download_dialog_test.dart' show open, pending;
 

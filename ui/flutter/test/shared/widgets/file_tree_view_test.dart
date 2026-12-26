@@ -8,11 +8,12 @@ import 'package:gopeed/shared/widgets/file_tree_horizontal_viewport.dart';
 import 'package:gopeed/shared/widgets/file_tree_view.dart';
 import 'package:gopeed/shared/widgets/virtual_tree_view.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   testWidgets('clearing an explicit sort restores mixed file and directory input order', (tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: FileTreeView<int>(
@@ -53,7 +54,7 @@ void main() {
       final name = List.filled(12, 'long-resource-title').join('-');
       final nestedName = List.filled(14, 'nested-directory-title').join('-');
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: FileTreeView<int>(
@@ -102,7 +103,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     const name = '课程视频与配套练习_最终修订版.mp4';
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Center(
@@ -162,7 +163,7 @@ void main() {
       final name = '${List.filled(8, '课程视频与完整配套资料').join('_')}.mp4';
       var presses = 0;
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: FileTreeView<int>(
@@ -207,7 +208,7 @@ void main() {
     var width = 390.0;
     final pressed = <String>[];
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: StatefulBuilder(
@@ -260,7 +261,7 @@ void main() {
       const FileTreeItem(key: 'root', path: 'root', name: 'pending', size: 0, data: -1, directoryOnly: true),
     ];
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: StatefulBuilder(
@@ -300,7 +301,7 @@ void main() {
       FileTreeItem(key: 'pending', path: 'source-b', name: 'source B', size: 0, data: 2, directoryOnly: true),
     ];
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: StatefulBuilder(

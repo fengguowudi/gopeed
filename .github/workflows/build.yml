@@ -24,7 +24,7 @@ on:
 
 env:
   GO_VERSION: "1.27.4"
-  FLUTTER_VERSION: "3.41.6"
+  FLUTTER_VERSION: "3.50.4"
   GA4_MEASUREMENT_ID: ${{ secrets.GA4_MEASUREMENT_ID }}
   GA4_API_SECRET: ${{ secrets.GA4_API_SECRET }}
 
@@ -60,7 +60,8 @@ jobs:
       - name: Install Snap host build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            libgtk-3-dev libx11-dev libxi-dev libwebkit2gtk-4.1-dev
       - name: Setup LXD
         uses: canonical/setup-lxd@v0.1.1
         with:
@@ -123,12 +124,16 @@ jobs:
                 ln -s \$SNAPCRAFT_PART_INSTALL/usr/libexec/flutter/bin/dart \$SNAPCRAFT_PART_INSTALL/usr/bin/dart
                 \$CRAFT_PART_INSTALL/usr/bin/flutter doctor
               build-packages:
+                - build-essential
+                - pkg-config
                 - clang
                 - llvm-18
                 - lld
                 - cmake
                 - curl
                 - libgtk-3-dev
+                - libx11-dev
+                - libxi-dev
                 - libwebkit2gtk-4.1-dev
                 - libkeybinder-3.0-dev
                 - ninja-build
@@ -154,10 +159,12 @@ jobs:
                 set +e
                 dart pub get
                 set -eux
+                pkg-config --exists gtk+-3.0 x11 xi
                 llvm_bin_dir="\$(dirname "\$(readlink -f "\$(command -v clang)")")"
                 test -x "\$llvm_bin_dir/llvm-ar"
                 test -x "\$llvm_bin_dir/ld.lld"
                 flutter build linux --dart-define="UPDATE_CHANNEL=linuxSnap" --dart-define="GA4_MEASUREMENT_ID=$GA4_MEASUREMENT_ID" --dart-define="GA4_API_SECRET=$GA4_API_SECRET"
+                LC_ALL=C readelf -h build/linux/x64/release/bundle/lib/libcnativeapi.so | grep -E 'Machine:.*X86-64$'
                 mkdir -p \$CRAFT_PART_INSTALL/bin/
                 cp -r build/linux/*/release/bundle/* \$CRAFT_PART_INSTALL/bin/
             gpu-2404:

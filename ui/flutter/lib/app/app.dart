@@ -1,11 +1,10 @@
-import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
-import '../core/entry/app_startup_options.dart';
 import '../core/window/app_window_bootstrap.dart';
 import '../core/window/app_window_frame.dart';
 import '../core/window/app_window_appearance.dart';
@@ -55,9 +54,8 @@ class _GopeedAppState extends ConsumerState<GopeedApp> with WidgetsBindingObserv
     ref.listen(appRuntimeControllerProvider, (_, next) {
       if (next.hasError &&
           !next.hasValue &&
-          AppWindowBootstrap.appliesStartupWindowMode &&
-          !ref.read(appStartupOptionsProvider).hidden) {
-        unawaited(AppWindowBootstrap.showAfterStartupError());
+          AppWindowBootstrap.appliesStartupWindowMode) {
+        AppWindowBootstrap.showMainWindow();
       }
       final runtime = next.value;
       if (runtime != null) {
@@ -88,7 +86,7 @@ class _GopeedAppState extends ConsumerState<GopeedApp> with WidgetsBindingObserv
       ),
     );
 
-    return shad.ShadcnApp.router(
+    return MaterialShadcnApp.router(
       debugShowCheckedModeBanner: false,
       disableBrowserContextMenu: false,
       title: 'Gopeed',

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' show Icons, Scrollbar, ScrollbarOrientation;
+import 'package:material_ui/material_ui.dart' show Icons, Scrollbar, ScrollbarOrientation;
 import 'package:flutter/widgets.dart';
 
 import '../../../../../api/model/task_stats.dart';

@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 import 'package:gopeed/features/tasks/domain/task_record.dart';
 import 'package:gopeed/features/tasks/presentation/widgets/task_card/task_card.dart';
@@ -72,7 +72,7 @@ Future<void> _pumpCard(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    shad.ShadcnApp(
+    MaterialShadcnApp(
       theme: AppTheme.light(),
       materialTheme: AppTheme.materialLight(),
       home: MediaQuery(

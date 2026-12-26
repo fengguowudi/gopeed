@@ -1,64 +1,49 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gopeed/api/model/downloader_config.dart';
 import 'package:gopeed/core/window/app_window_bootstrap.dart';
 import 'package:gopeed/core/window/app_window_payload.dart';
+import 'package:gopeed/core/window/app_window_bounds.dart';
+import 'package:gopeed/core/window/app_window_platform.dart';
+
+import '../../support/fake_window.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const windowChannel = MethodChannel('window_manager');
-  const screenChannel = MethodChannel('dev.leanflutter.plugins/screen_retriever');
-  const display = {
-    'id': 'primary',
-    'size': {'width': 1920.0, 'height': 1080.0},
-    'visiblePosition': {'dx': 0.0, 'dy': 0.0},
-  };
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  final calls = <MethodCall>[];
-
+  late FakeWindow window;
+  late List<String> calls;
   setUp(() {
-    calls.clear();
-    messenger.setMockMethodCallHandler(windowChannel, (call) async {
-      calls.add(call);
-      if (call.method == 'setHasShadow' && defaultTargetPlatform == TargetPlatform.linux) {
-        throw MissingPluginException('setHasShadow is not supported on Linux');
-      }
-      return switch (call.method) {
-        'isFullScreen' || 'isMaximized' || 'isMinimized' => false,
-        'getBounds' => {'x': 0.0, 'y': 0.0, 'width': 820.0, 'height': 620.0},
-        _ => null,
-      };
-    });
-    messenger.setMockMethodCallHandler(screenChannel, (call) async {
-      return switch (call.method) {
-        'getPrimaryDisplay' => display,
-        'getAllDisplays' => {
-          'displays': [display],
-        },
-        'getCursorScreenPoint' => {'dx': 0.0, 'dy': 0.0},
-        _ => null,
-      };
-    });
-  });
-
-  tearDown(() {
-    messenger.setMockMethodCallHandler(windowChannel, null);
-    messenger.setMockMethodCallHandler(screenChannel, null);
+    window = FakeWindow.install();
+    calls = window.calls;
   });
 
   void expectPlatformShadow(TargetPlatform platform) {
-    final shadows = calls.where((call) => call.method == 'setHasShadow').map((call) => call.arguments);
-    expect(
-      shadows,
-      platform == TargetPlatform.linux
-          ? isEmpty
-          : [
-              {'hasShadow': true},
-            ],
-    );
+    expect(window.hasShadow, platform != TargetPlatform.linux);
+    expect(calls.contains('frameless=true'), platform != TargetPlatform.macOS);
   }
+
+  test('missing host handle cannot bind an unrelated focused window', () async {
+    const host = MethodChannel('gopeed/window_host');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(host, (call) async {
+      expect(call.method, 'getHandle');
+      expect(call.arguments, isNull);
+      return 0;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(host, null));
+    await expectLater(windowForCurrentEngine(), throwsStateError);
+  }, skip: kIsWeb);
+
+  test('left-hand monitor uses logical work area, including a negative origin', () {
+    final previous = displayWorkAreas;
+    addTearDown(() => displayWorkAreas = previous);
+    displayWorkAreas = () => const [Rect.fromLTRB(0, 0, 1600, 1000), Rect.fromLTRB(-1280, -160, 0, 680)];
+    final result = fitWindowHeight(const Rect.fromLTWH(-380, 500, 500, 200), preferredHeight: 460, minimumHeight: 280);
+    expect(result, const Rect.fromLTWH(-380, 400, 500, 280));
+  });
 
   testWidgets('hidden Windows startup does not restore maximized state', (tester) async {
     final saved = WindowStateConfig(isMaximized: true, width: 1200, height: 800);
@@ -66,48 +51,46 @@ void main() {
     await tester.pump();
     calls.clear();
 
-    await AppWindowBootstrap.restoreMainWindowState(saved, hidden: true);
+    AppWindowBootstrap.restoreMainWindowState(saved, hidden: true);
 
-    expect(calls.map((call) => call.method), contains('setBounds'));
-    expect(calls.map((call) => call.method).where((method) => ['maximize', 'show', 'focus'].contains(method)), isEmpty);
+    expect(calls, containsAllInOrder(['setBounds', 'center']));
+    expect(window.frame.size, const Size(1200, 800));
+    expect(calls.where((method) => ['maximize', 'show', 'focus'].contains(method)), isEmpty);
     expect(saved.isMaximized, isTrue);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('normal Windows startup restores maximized state', (tester) async {
-    await AppWindowBootstrap.restoreMainWindowState(WindowStateConfig(isMaximized: true), hidden: false);
+    AppWindowBootstrap.restoreMainWindowState(WindowStateConfig(isMaximized: true), hidden: false);
 
-    expect(calls.map((call) => call.method), contains('maximize'));
+    expect(calls, contains('maximize'));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'a hidden start maximizes the window when it is first shown',
     (tester) async {
-      Future<void> emit(String eventName) => messenger.handlePlatformMessage(
-        windowChannel.name,
-        windowChannel.codec.encodeMethodCall(MethodCall('onEvent', {'eventName': eventName})),
-        (_) {},
-      );
-      Iterable<String> maximizeCalls() => calls.map((call) => call.method).where((method) => method == 'maximize');
-
       AppWindowBootstrap.maximizeOnFirstShow(WindowStateConfig(isMaximized: true));
-      await emit('focus');
-      expect(maximizeCalls(), isEmpty);
-
-      await emit('show');
-      await emit('show');
-      expect(maximizeCalls(), hasLength(1));
+      window.focus();
+      expect(calls, isNot(contains('maximize')));
+      AppWindowBootstrap.showMainWindow();
+      AppWindowBootstrap.showMainWindow();
+      expect(calls.where((method) => method == 'maximize'), hasLength(1));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets('Windows exits through the main HWND before stopping the message loop', (tester) async {
+    await AppWindowBootstrap.exitApplication();
+    expect(calls, ['close']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('a failed startup shows the main window', (tester) async {
     await AppWindowBootstrap.setupMainWindow();
     await tester.pump();
     calls.clear();
 
-    await AppWindowBootstrap.showAfterStartupError();
+    AppWindowBootstrap.showMainWindow();
 
-    expect(calls.map((call) => call.method), containsAllInOrder(['show', 'focus']));
+    expect(calls, containsAllInOrder(['show', 'focus']));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   for (final platform in [TargetPlatform.linux, TargetPlatform.windows, TargetPlatform.macOS]) {
@@ -120,7 +103,7 @@ void main() {
           } else {
             await AppWindowBootstrap.setupMainWindow();
           }
-          await tester.pump();
+          await tester.pumpWidget(const SizedBox());
           if (subWindow && platform == TargetPlatform.windows) {
             await tester.pump(const Duration(milliseconds: 180));
           }
@@ -128,7 +111,7 @@ void main() {
           expectPlatformShadow(platform);
           // The Windows and macOS main window waits for the startup setting.
           expect(
-            calls.map((call) => call.method),
+            calls,
             subWindow || platform == TargetPlatform.linux
                 ? containsAllInOrder(['show', 'focus'])
                 : isNot(contains('show')),
@@ -143,7 +126,7 @@ void main() {
       await tester.pump();
 
       expectPlatformShadow(platform);
-      expect(calls.where((call) => call.method == 'show' || call.method == 'focus'), isEmpty);
+      expect(calls.where((call) => call == 'show' || call == 'focus'), isEmpty);
     }, variant: TargetPlatformVariant.only(platform));
   }
 }

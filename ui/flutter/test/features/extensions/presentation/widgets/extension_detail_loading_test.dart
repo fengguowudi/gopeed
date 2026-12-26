@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +14,7 @@ import 'package:gopeed/features/extensions/application/store_extension_details_p
 import 'package:gopeed/features/extensions/presentation/widgets/extension_detail_view.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   testWidgets('web README reloads when the installed version changes before the store summary', (tester) async {
@@ -29,7 +30,7 @@ void main() {
           extensionsControllerProvider.overrideWith(() => controller),
           gopeedSiteApiProvider.overrideWithValue(site),
         ],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: shad.Scaffold(
@@ -71,7 +72,7 @@ void main() {
             extensionsControllerProvider.overrideWith(_SummaryController.new),
             gopeedSiteApiProvider.overrideWithValue(site),
           ],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: shad.Scaffold(
@@ -147,7 +148,7 @@ void main() {
             extensionsControllerProvider.overrideWith(() => _InstalledSummaryController(installed)),
             gopeedSiteApiProvider.overrideWithValue(site),
           ],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: shad.Scaffold(

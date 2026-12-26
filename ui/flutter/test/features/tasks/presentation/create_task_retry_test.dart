@@ -20,7 +20,7 @@ import 'package:gopeed/features/tasks/application/pending_create_task.dart';
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_http_headers_editor.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final changeUrl in [false, true]) {
@@ -122,7 +122,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry)))],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -504,7 +504,7 @@ Future<GoRouter> _openPage(WidgetTester tester, CapabilityRegistry registry) asy
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry)))],
-      child: shad.ShadcnApp.router(
+      child: MaterialShadcnApp.router(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         routerConfig: router,

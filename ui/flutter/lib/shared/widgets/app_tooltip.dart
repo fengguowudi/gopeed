@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Tooltip, TooltipState;
+import 'package:material_ui/material_ui.dart' show Tooltip, TooltipState;
 import 'package:flutter/widgets.dart';
 
 /// The single product tooltip primitive.

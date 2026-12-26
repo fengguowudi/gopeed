@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 import 'package:gopeed/api/model/downloader_config.dart';
 import 'package:gopeed/features/settings/presentation/widgets/tracker_subscriptions_control.dart';
 import 'package:gopeed/features/settings/presentation/widgets/tracker_subscriptions_schedule.dart';
@@ -18,7 +20,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final time = DateTime.utc(2026, 10, 19);
       await tester.pumpWidget(
-        ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           locale: const Locale('en'),
@@ -106,7 +108,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         bool? autoUpdate;
         await tester.pumpWidget(
-          ShadcnApp(
+          MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             locale: const Locale('en'),
@@ -159,7 +161,7 @@ void main() {
       final urls = List.generate(50, (index) => 'https://tracker-$index.example/list.txt');
       final deletions = <int>[];
       await tester.pumpWidget(
-        ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           locale: const Locale('en'),

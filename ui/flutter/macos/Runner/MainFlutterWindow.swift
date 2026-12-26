@@ -1,9 +1,9 @@
 import Cocoa
 import FlutterMacOS
 import desktop_multi_window
-import window_manager
 
 class MainFlutterWindow: NSWindow {
+  private var hideOnFirstOrder = true
   private var childWindowCloseObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
 
   override func awakeFromNib() {
@@ -12,13 +12,35 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
-    RegisterGeneratedPlugins(registry: flutterViewController)
+    MainFlutterWindow.registerWindowPlugins(flutterViewController)
     FlutterMultiWindowPlugin.setOnWindowCreatedCallback { [weak self] controller in
-      RegisterGeneratedPlugins(registry: controller)
+      MainFlutterWindow.registerWindowPlugins(controller)
       self?.releaseChildEngineOnClose(controller)
     }
 
     super.awakeFromNib()
+  }
+
+  private static func registerWindowPlugins(_ controller: FlutterViewController) {
+    let channel = FlutterMethodChannel(
+      name: "gopeed/window_host", binaryMessenger: controller.engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak controller] call, result in
+      guard call.method == "getHandle" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard call.arguments == nil else {
+        result(FlutterError(code: "invalid-arguments", message: "getHandle takes no arguments", details: nil))
+        return
+      }
+      guard let window = controller?.view.window else {
+        result(FlutterError(code: "window-closed", message: "Window is unavailable", details: nil))
+        return
+      }
+      let pointer = Unmanaged.passUnretained(window).toOpaque()
+      result(Int64(Int(bitPattern: pointer)))
+    }
+    RegisterGeneratedPlugins(registry: controller)
   }
 
   // desktop_multi_window removes closed windows from its registry, but plugin
@@ -36,9 +58,6 @@ class MainFlutterWindow: NSWindow {
       // Let close notifications and the plugin's registry removal finish before
       // tearing down the engine that delivered the close request.
       DispatchQueue.main.async { [weak controller, weak window] in
-        // window_manager's onEvent closure retains its plugin, which retains
-        // the manager and NSWindow even after the engine has stopped.
-        (window?.delegate as? WindowManager)?.onEvent = nil
         window?.delegate = nil
         controller?.engine.shutDownEngine()
         window?.contentViewController = nil
@@ -54,6 +73,10 @@ class MainFlutterWindow: NSWindow {
 
   override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
     super.order(place, relativeTo: otherWin)
-    hiddenWindowAtLaunch()
+    // Hide the nib's initial order only. Dart decides when to show the window.
+    if hideOnFirstOrder {
+      hideOnFirstOrder = false
+      setIsVisible(false)
+    }
   }
 }

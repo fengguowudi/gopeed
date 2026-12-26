@@ -10,6 +10,7 @@ import 'package:gopeed/features/auth/application/web_auth_controller.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_toast.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 class _StartingRuntime extends AppRuntimeController {
   final pending = Completer<AppRuntimeState>();
@@ -37,7 +38,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [appRuntimeControllerProvider.overrideWith(() => runtime)],
-          child: shad.ShadcnApp.router(
+          child: MaterialShadcnApp.router(
             theme: AppTheme.dark(),
             materialTheme: AppTheme.materialDark(),
             routerConfig: router,

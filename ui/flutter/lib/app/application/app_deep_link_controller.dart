@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_handler/share_handler.dart';
-import 'package:window_manager/window_manager.dart';
+import '../../core/window/app_window_bootstrap.dart';
 
 import '../../api/model/create_task.dart';
 import '../../api/model/install_extension.dart';
@@ -118,8 +118,7 @@ class AppDeepLinkController extends AsyncNotifier<AppDeepLinkState> {
 
   Future<void> _go(String route) async {
     if (Util.isDesktop()) {
-      await windowManager.show();
-      await windowManager.focus();
+      AppWindowBootstrap.showMainWindow();
     }
     final context = AppRouter.rootNavigatorKey.currentContext;
     if (context != null && context.mounted) {

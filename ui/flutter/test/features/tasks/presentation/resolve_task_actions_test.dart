@@ -6,6 +6,7 @@ import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_loading_button.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final width in [390.0, 1024.0]) {
@@ -18,7 +19,7 @@ void main() {
         var submitting = false;
         var cancelled = false;
         await tester.pumpWidget(
-          shad.ShadcnApp(
+          MaterialShadcnApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.light(),

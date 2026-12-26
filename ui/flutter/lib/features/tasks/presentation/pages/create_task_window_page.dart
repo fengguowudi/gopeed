@@ -9,9 +9,11 @@ import 'package:flutter/services.dart'
     show Clipboard, FilteringTextInputFormatter, TextInputAction, TextInputType, TextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:path/path.dart' as path;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:window_manager/window_manager.dart';
+
+import '../../../../core/window/app_window_bootstrap.dart';
 
 import '../../../../api/model/create_task.dart';
 import '../../../../api/model/create_task_batch.dart';
@@ -929,7 +931,7 @@ class _CreateTaskWindowPageState extends ConsumerState<CreateTaskWindowPage> {
       context.go('/');
       return;
     }
-    await windowManager.close();
+    AppWindowBootstrap.window.close();
   }
 
   /// The "save as default download directory" checkbox changes a setting, not

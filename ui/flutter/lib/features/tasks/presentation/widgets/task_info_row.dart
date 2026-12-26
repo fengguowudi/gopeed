@@ -8,16 +8,14 @@ class TaskInfoRow extends StatelessWidget {
   const TaskInfoRow({
     super.key,
     required this.label,
-    required String value,
+    required String this._value,
     this.error = false,
     this.bottomPadding = 14,
     this.scrollValue = false,
-  }) : _value = value,
-       _child = null;
+  }) : _child = null;
 
-  const TaskInfoRow.custom({super.key, required this.label, required Widget child, this.bottomPadding = 14})
+  const TaskInfoRow.custom({super.key, required this.label, required Widget this._child, this.bottomPadding = 14})
     : _value = null,
-      _child = child,
       scrollValue = false,
       error = false;
 

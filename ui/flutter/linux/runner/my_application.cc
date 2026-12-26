@@ -1,5 +1,6 @@
 #include "my_application.h"
 
+#include <cstdint>
 #include <flutter_linux/flutter_linux.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -14,6 +15,42 @@ struct _MyApplication {
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static void handle_window_host(FlMethodChannel*, FlMethodCall* call,
+                               gpointer user_data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "getHandle") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  if (fl_value_get_type(fl_method_call_get_args(call)) != FL_VALUE_TYPE_NULL) {
+    fl_method_call_respond_error(call, "invalid-arguments",
+                                 "getHandle takes no arguments", nullptr, nullptr);
+    return;
+  }
+  FlView* view = fl_plugin_registrar_get_view(FL_PLUGIN_REGISTRAR(user_data));
+  GtkWidget* window = view ? gtk_widget_get_toplevel(GTK_WIDGET(view)) : nullptr;
+  if (!GTK_IS_WINDOW(window)) {
+    fl_method_call_respond_error(call, "window-closed", "Window is unavailable",
+                                 nullptr, nullptr);
+    return;
+  }
+  g_autoptr(FlValue) handle =
+      fl_value_new_int(reinterpret_cast<int64_t>(GTK_WINDOW(window)));
+  fl_method_call_respond_success(call, handle, nullptr);
+}
+
+static void register_window_plugins(FlPluginRegistry* registry) {
+  g_autoptr(FlPluginRegistrar) registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "GopeedWindowHost");
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
+      fl_plugin_registrar_get_messenger(registrar), "gopeed/window_host",
+      FL_METHOD_CODEC(codec));
+  // The registrar keeps a weak reference to this engine's view.
+  fl_method_channel_set_method_call_handler(channel, handle_window_host,
+                                            g_object_ref(registrar), g_object_unref);
+  fl_register_plugins(registry);
+}
 
 static void set_progress_window_size(FlMethodChannel*, FlMethodCall* call,
                                      gpointer user_data) {
@@ -107,9 +144,9 @@ static void my_application_activate(GApplication* application) {
   // bootstrap decide whether to show it. This preserves --hidden startup.
   gtk_widget_realize(GTK_WIDGET(view));
 
-  fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  register_window_plugins(FL_PLUGIN_REGISTRY(view));
   desktop_multi_window_plugin_set_window_created_callback([](FlPluginRegistry* registry) {
-    fl_register_plugins(registry);
+    register_window_plugins(registry);
     g_autoptr(FlPluginRegistrar) registrar =
         fl_plugin_registry_get_registrar_for_plugin(registry, "GopeedProgressWindow");
     g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();

@@ -45,7 +45,7 @@ class VirtualTreeView<T> extends StatelessWidget {
     return ListView.builder(
       controller: controller,
       padding: padding,
-      cacheExtent: cacheExtent,
+      scrollCacheExtent: ScrollCacheExtent.pixels(cacheExtent),
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];

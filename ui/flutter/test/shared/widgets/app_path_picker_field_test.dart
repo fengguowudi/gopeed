@@ -5,7 +5,7 @@ import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_path_picker_field.dart';
 import 'package:gopeed/shared/widgets/app_text_field.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   testWidgets('file paths remain editable and Web hides native file selection', (tester) async {
@@ -13,7 +13,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(

@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
-import 'package:flutter/material.dart' show Colors;
+import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../shared/theme/app_palette.dart';
 import '../../shared/widgets/window/desktop_window_header.dart';
+import 'app_window_bootstrap.dart';
 import 'app_window_chrome.dart';
 
 const double kWindowCornerRadius = 12;
@@ -55,7 +56,7 @@ class AppWindowFrame extends StatelessWidget {
     }
 
     if (AppWindowChrome.usesCustomChrome && resizable) {
-      framedChild = DragToResizeArea(resizeEdgeSize: 6, child: framedChild);
+      framedChild = DragToResizeArea(window: AppWindowBootstrap.window, resizeEdgeSize: 6, child: framedChild);
     }
 
     return framedChild;

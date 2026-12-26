@@ -8,9 +8,8 @@ import '../../../../shared/widgets/app_text_field.dart';
 import '../../../../shared/widgets/setting_multi_select.dart';
 
 class ExtensionSettingField extends StatelessWidget {
-  const ExtensionSettingField({super.key, required this.setting, required TextEditingController controller})
-    : _controller = controller,
-      selected = const [],
+  const ExtensionSettingField({super.key, required this.setting, required TextEditingController this._controller})
+    : selected = const [],
       onChanged = null;
 
   const ExtensionSettingField.multiple({

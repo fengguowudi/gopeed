@@ -4,6 +4,7 @@ import 'package:gopeed/features/tasks/presentation/widgets/task_delete_dialog.da
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/theme/app_palette.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final (width, dark) in [(390.0, false), (700.0, false), (1024.0, false), (1024.0, true)]) {
@@ -14,7 +15,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       bool? keepFiles;
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: dark ? AppTheme.dark() : AppTheme.light(),
           materialTheme: dark ? AppTheme.materialDark() : AppTheme.materialLight(),
           home: Builder(

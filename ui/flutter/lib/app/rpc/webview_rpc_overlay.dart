@@ -1,5 +1,5 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart' show IconButton;
-import 'package:flutter/material.dart' hide IconButton;
+import 'package:material_ui/material_ui.dart' hide IconButton;
 import '../../l10n/l10n.dart';
 import '../../shared/widgets/app_tooltip.dart';
 

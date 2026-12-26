@@ -6,6 +6,7 @@ import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/file_tree_view.dart';
 import 'package:gopeed/shared/widgets/virtual_tree_view.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 import 'package:gopeed/api/model/options.dart';
 import 'package:gopeed/api/model/request.dart';
 import 'package:gopeed/api/model/resource.dart';
@@ -51,7 +52,7 @@ void main() {
       bt.request.url = 'magnet:?xt=urn:btih:infohash';
       Future<void> show() async {
         await tester.pumpWidget(
-          shad.ShadcnApp(
+          MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: ResolveFileTree(
@@ -192,7 +193,7 @@ void main() {
           )
           ..selected.add(0);
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: ResolveFileTree(sources: [ed2k, bt], onSelectionChanged: (_) {}),
@@ -224,7 +225,7 @@ void main() {
         ..clear()
         ..add(0);
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: [pending], onSelectionChanged: (_) {}),
@@ -252,7 +253,7 @@ void main() {
         if (extension) file.req = Request(url: 'https://example.com/${file.name}');
       }
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: [pending], onSelectionChanged: (_) {}),
@@ -275,7 +276,7 @@ void main() {
     );
     Future<void> show() async {
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: [pending], onSelectionChanged: (_) {}),
@@ -328,7 +329,7 @@ void main() {
             )
             ..selected.add(0);
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: [pending], onSelectionChanged: (_) {}),
@@ -359,7 +360,7 @@ void main() {
     );
     Future<void> show() async {
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: [pending], onSelectionChanged: (_) {}),
@@ -402,7 +403,7 @@ void main() {
       }
       Set<PendingFileKey> selected = {};
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: sources, onSelectionChanged: (keys) => selected = keys),
@@ -450,7 +451,7 @@ void main() {
       final second = source('second');
       Set<PendingFileKey> selected = {('first', 0), ('first', 1), ('second', 0), ('second', 1)};
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: ResolveFileTree(sources: [first, second], onSelectionChanged: (keys) => selected = keys),

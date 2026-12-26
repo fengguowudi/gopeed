@@ -112,7 +112,10 @@ class _LoadingIcon extends StatelessWidget {
     return Center(
       child: SizedBox.square(
         dimension: 14,
-        child: shad.CircularProgressIndicator(size: 14, color: foreground, backgroundColor: background),
+        child: shad.ComponentTheme(
+          data: shad.CircularProgressIndicatorTheme(size: 14, color: foreground, backgroundColor: background),
+          child: const shad.CircularProgressIndicator(),
+        ),
       ),
     );
   }

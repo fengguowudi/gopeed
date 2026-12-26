@@ -8,6 +8,7 @@ import 'package:gopeed/l10n/l10n.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_copy_icon_button.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 TaskRecord _task({String id = 'task-1', TaskError? error, TaskStatus status = TaskStatus.failed}) => TaskRecord(
   id: id,
@@ -27,7 +28,7 @@ Future<void> _pump(WidgetTester tester, TaskRecord task) async {
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    shad.ShadcnApp(
+    MaterialShadcnApp(
       theme: AppTheme.dark(),
       materialTheme: AppTheme.materialDark(),
       home: shad.Scaffold(child: TaskInfoSummary(task: task)),

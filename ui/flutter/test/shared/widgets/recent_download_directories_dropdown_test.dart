@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/recent_download_directories_dropdown.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   Future<void> pumpDropdown(
@@ -12,7 +12,7 @@ void main() {
     VoidCallback? onBrowse,
   }) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Center(

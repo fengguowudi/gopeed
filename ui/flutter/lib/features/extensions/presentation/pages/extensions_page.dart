@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -220,17 +220,16 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
 
   void _showInstallPopover(BuildContext anchorContext) {
     if (_installPopover != null) return;
-    final overlay = const shad.PopoverOverlayHandler().show<void>(
-      context: anchorContext,
+    final overlay = const shad.PopoverConfiguration(
       alignment: Alignment.topRight,
       anchorAlignment: Alignment.bottomRight,
-      offset: const Offset(0, 8),
+      offset: Offset(0, 8),
       modal: false,
       consumeOutsideTaps: false,
       // Flutter's native selection toolbar uses the EditableText tap group.
       // Pasting from it must not dismiss the form and restore search focus.
       regionGroupId: EditableText,
-      builder: (context) => _InstallPopover(
+    ).show<void>(anchorContext, (context) => _InstallPopover(
         key: _installPopoverKey,
         controller: _installController,
         onInstallUrl: _installFromUrl,

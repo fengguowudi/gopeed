@@ -8,11 +8,12 @@ import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_loading_button.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   Widget buildApp() {
     return ProviderScope(
-      child: shad.ShadcnApp(
+      child: MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,

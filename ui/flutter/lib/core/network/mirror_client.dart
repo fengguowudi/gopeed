@@ -8,12 +8,11 @@ import '../capabilities/gopeed_capability.dart';
 /// Downloader's authentication headers to resource providers or their mirrors.
 class MirrorClient {
   MirrorClient({
-    required GopeedService service,
+    required this._service,
     required this.provider,
     Dio? client,
     this.timeout = const Duration(seconds: 30),
-  }) : _service = service,
-       _client = client ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: timeout));
+  }) : _client = client ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: timeout));
 
   final String provider;
   final GopeedService _service;

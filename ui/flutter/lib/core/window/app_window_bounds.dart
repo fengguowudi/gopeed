@@ -3,23 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 
-Future<Rect> fitWindowHeight(
+// nativeapi returns both window bounds and work areas in the same logical
+// desktop coordinates, including mixed-DPI monitors left of the primary.
+Rect fitWindowHeight(
   Rect current, {
   required double preferredHeight,
   required double minimumHeight,
-  double? windowScale,
-}) async {
-  final displays = await _getDisplays();
+}) {
   Rect? workArea;
   var largestOverlap = -1.0;
   var nearestDistance = double.infinity;
-  for (final display in displays) {
-    final position = display.visiblePosition;
-    if (position == null) continue;
-    final size = display.visibleSize ?? display.size;
-    // Windows reports each monitor in its own scale and the window in its current scale.
-    final scale = windowScale == null ? 1.0 : (display.scaleFactor ?? windowScale) / windowScale;
-    final area = (position * scale) & (size * scale);
+  for (final area in displayWorkAreas()) {
     if (area.isEmpty) continue;
     final intersection = current.intersect(area);
     final overlap = intersection.isEmpty ? 0.0 : intersection.width * intersection.height;
@@ -40,9 +34,19 @@ Future<Rect> fitWindowHeight(
   return Rect.fromLTWH(current.left, top, current.width, height);
 }
 
-Future<List<Display>> _getDisplays() async {
+@visibleForTesting
+List<Rect> Function() displayWorkAreas = _displayWorkAreas;
+
+List<Rect> _displayWorkAreas() {
   try {
-    return await screenRetriever.getAllDisplays();
+    final displays = DisplayManager.instance.getAll();
+    try {
+      return [for (final display in displays) display.workArea.toRect()];
+    } finally {
+      for (final display in displays) {
+        display.dispose();
+      }
+    }
   } on Exception {
     return const [];
   }

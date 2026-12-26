@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../../api/model/downloader_config.dart';

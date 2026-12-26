@@ -12,7 +12,8 @@ import 'package:gopeed/core/network/gopeed/gopeed_transport.dart';
 import 'package:gopeed/features/tasks/presentation/pages/create_task_window_page.dart';
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   final host = LocalAppCapabilities.instance;
@@ -132,7 +133,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -161,7 +162,7 @@ void main() {
     expect(find.byKey(const ValueKey('resolve-cancel-button')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('resolve-cancel-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(shad.Icons.history));
+    await tester.tap(find.byIcon(Icons.history));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     transport.releaseFirstPut.complete();

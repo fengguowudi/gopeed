@@ -5,7 +5,7 @@ import 'package:gopeed/features/extensions/application/extensions_controller.dar
 import 'package:gopeed/features/extensions/presentation/pages/extensions_page.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_empty_state.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final width in [390.0, 768.0, 1024.0]) {
@@ -66,7 +66,7 @@ Future<void> _pumpPage(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [extensionsControllerProvider.overrideWith(() => controller ?? _EmptyExtensionsController(initial))],
-      child: shad.ShadcnApp(
+      child: MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const ExtensionsPage(),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' as material show AdaptiveTextSelectionToolbar;
+import 'package:material_ui/material_ui.dart' as material show AdaptiveTextSelectionToolbar;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 

@@ -1,12 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 import 'package:gopeed/features/settings/presentation/widgets/settings_ui_scale_select.dart';
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 
-Widget _wrap(Widget child) => shad.ShadcnApp(
+Widget _wrap(Widget child) => MaterialShadcnApp(
   theme: AppTheme.light(),
   materialTheme: AppTheme.materialLight(),
   home: AppComponentThemes(child: Center(child: child)),

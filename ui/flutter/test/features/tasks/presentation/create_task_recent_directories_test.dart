@@ -13,6 +13,7 @@ import 'package:gopeed/shared/services/download_directory_picker.dart';
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   late DownloaderConfig config;
@@ -58,7 +59,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp.router(
+        child: MaterialShadcnApp.router(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           builder: (context, child) => AppComponentThemes(child: child ?? const SizedBox.shrink()),

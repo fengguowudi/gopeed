@@ -428,7 +428,7 @@ class _FileTreeViewState<T> extends State<FileTreeView<T>> with SingleTickerProv
     if (_transitioningNodeKeys.contains(entry.node.data.key)) {
       return SizeTransition(
         sizeFactor: _reveal,
-        axisAlignment: -1,
+        alignment: Alignment.topCenter,
         child: FadeTransition(opacity: _reveal, child: row),
       );
     }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:gopeed/features/extensions/application/pending_extension_install.dart';
 
 import 'package:app_links_platform_interface/app_links_platform_interface.dart';
@@ -14,6 +13,7 @@ import 'package:gopeed/core/common/api_server_state.dart';
 import 'package:gopeed/core/common/start_config.dart';
 import 'package:share_handler/share_handler.dart';
 
+import 'support/fake_window.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -27,10 +27,7 @@ void main() {
     );
     final platform = _FakeAppLinksPlatform(initialLink: link(initialUrl));
     AppLinksPlatform.instance = platform;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('window_manager'),
-      (_) async => false,
-    );
+    FakeWindow.install();
     final container = ProviderContainer(
       overrides: [appRuntimeControllerProvider.overrideWith(_FakeRuntimeController.new)],
     );
@@ -47,10 +44,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       AppLinksPlatform.instance = originalPlatform;
       await platform.close();
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('window_manager'),
-        null,
-      );
     }
   });
 
@@ -63,10 +56,7 @@ void main() {
     );
     final platform = _FakeAppLinksPlatform(initialLink: link);
     AppLinksPlatform.instance = platform;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('window_manager'),
-      (_) async => false,
-    );
+    FakeWindow.install();
     final container = ProviderContainer(
       overrides: [appRuntimeControllerProvider.overrideWith(_FakeRuntimeController.new)],
     );
@@ -83,10 +73,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       AppLinksPlatform.instance = originalPlatform;
       await platform.close();
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('window_manager'),
-        null,
-      );
     }
   });
 

@@ -23,7 +23,8 @@ concurrency:
 
 env:
   GO_VERSION: '1.27.4'
-  FLUTTER_VERSION: '3.41.6'
+  FLUTTER_VERSION: '3.50.4'
+  FLUTTER_REVISION: 'fd84ba6db81a704a5cc59ea539c3ecc244c930b3'
 
 jobs:
   get-release:
@@ -61,6 +62,11 @@ jobs:
       - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Install Linux native asset dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang llvm lld pkg-config libgtk-3-dev libx11-dev libxi-dev
+          pkg-config --exists gtk+-3.0 x11 xi
       - name: Download, queue, deletion and updater tests
         run: |
           go test -tags nosqlite -count=1 ./internal/protocol/http ./pkg/protocol/http ./cmd/updater
@@ -84,8 +90,6 @@ jobs:
           - arch: arm64
             os: windows-11-arm
             llvm_ver: "20251202" # Only ARM64
-            flutter_channel: "main"
-            flutter_version: "7e1c8868"
           - arch: amd64
             os: windows-2022
     runs-on: ${{ matrix.os }}
@@ -94,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
-      - name: Enable long paths for flutter main branch checks
+      - name: Enable long paths for Flutter on Windows
         run: |
           git config --global core.longpaths true
 
@@ -102,26 +106,21 @@ jobs:
       - name: Install llvm-mingw-ucrt-aarch64 (ARM64 only)
         if: matrix.arch == 'arm64'
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $ver = "${{ matrix.llvm_ver }}"
           $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$ver/llvm-mingw-$ver-ucrt-aarch64.zip"
           $zip = "$env:RUNNER_TEMP\\llvm.zip"
           $extract = "$env:RUNNER_TEMP\\extract"
           $target = "C:\\clangarm64"
 
-          curl -L $url -o $zip
+          curl.exe -fL $url -o $zip
           rm -r -fo $extract,$target -ea Ignore
           mkdir $extract | Out-Null
 
           tar -xf $zip -C $extract
           mv (Get-ChildItem $extract)[0].FullName $target
 
-          $b = "$target\\bin"
-          "CC=$b\\clang.exe"        >> $env:GITHUB_ENV
-          "CXX=$b\\clang++.exe"     >> $env:GITHUB_ENV
-          "CLANGARM64_BIN=$b"       >> $env:GITHUB_ENV
-          "CGO_ENABLED=1"           >> $env:GITHUB_ENV
           "CLANGARM64_ROOT=$target" >> $env:GITHUB_ENV
-          $b >> $env:GITHUB_PATH
 
       - uses: actions/setup-go@v5.6.0
         with:
@@ -138,10 +137,51 @@ jobs:
           fi
           unzip -v
       - uses: subosito/flutter-action@v2.23.0
+        if: matrix.os == 'windows-2022'
         with:
-          channel: ${{ matrix.flutter_channel || 'stable' }}
-          flutter-version: ${{ matrix.flutter_version || env.FLUTTER_VERSION }}
-      - name: Build
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      # No stable Windows ARM64 SDK archive. Bootstrap the pinned release natively,
+      # using flutter.bat (Git Bash's bootstrap downloads x64 Dart on Windows).
+      - name: Set up Flutter and MSVC for Windows ARM64
+        if: matrix.os == 'windows-11-arm'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:RUNNER_ARCH -ne 'ARM64') { throw 'Expected a Windows ARM64 runner' }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath
+          if (!(Test-Path "$vs\VC\Auxiliary\Build\vcvarsarm64.bat") -or
+              !(Test-Path "$vs\VC\Tools\MSVC\*\bin\Hostarm64\arm64\cl.exe")) {
+            throw 'Flutter native assets require the native ARM64 MSVC toolchain'
+          }
+          $sdk = "$env:RUNNER_TEMP\flutter"
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ((git -C $sdk rev-parse HEAD) -ne $env:FLUTTER_REVISION) { throw 'Unexpected Flutter revision' }
+          git -C $sdk switch -c stable
+          # Disable update_dart_sdk.ps1's fallback to the x64 Dart SDK.
+          $env:FLUTTER_HOST_ARCH = 'arm64'
+          & "$sdk\bin\flutter.bat" --version
+          if ((& "$sdk\bin\cache\dart-sdk\bin\dart.exe" --version 2>&1) -notmatch 'windows_arm64') {
+            throw 'Expected native Windows ARM64 Dart'
+          }
+          "FLUTTER_HOST_ARCH=arm64" >> $env:GITHUB_ENV
+          "FLUTTER_ROOT=$sdk" >> $env:GITHUB_ENV
+          "$sdk\bin" >> $env:GITHUB_PATH
+      - name: Build Go binaries
+        env:
+          VERSION: ${{ needs.get-release.outputs.version }}
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # Keep LLVM-MinGW local to cgo. Flutter must use Visual Studio for native assets.
+          if ($env:CLANGARM64_ROOT) {
+            $env:CC = "$env:CLANGARM64_ROOT\bin\clang.exe"
+            $env:CXX = "$env:CLANGARM64_ROOT\bin\clang++.exe"
+            $env:PATH = "$env:CLANGARM64_ROOT\bin;$env:PATH"
+            $env:CGO_ENABLED = '1'
+          }
+          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$env:VERSION" -buildmode=c-shared -o ui/flutter/windows/libgopeed.dll github.com/GopeedLab/gopeed/bind/desktop
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/host.exe github.com/GopeedLab/gopeed/cmd/host
+          go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater.exe github.com/GopeedLab/gopeed/cmd/updater
+      - name: Build Windows packages
         env:
           VERSION: ${{ needs.get-release.outputs.version }}
           GOARCH: ${{ matrix.arch }}
@@ -149,10 +189,6 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/raw/main/Files/Languages/ChineseSimplified.isl" -OutFile "ChineseSimplified.isl"
           Copy-Item ChineseSimplified.isl "C:\Program Files (x86)\Inno Setup 6\Languages\" -Force
-
-          go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$env:VERSION" -buildmode=c-shared -o ui/flutter/windows/libgopeed.dll github.com/GopeedLab/gopeed/bind/desktop
-          go build -ldflags="-w -s" -o ui/flutter/assets/exec/host.exe github.com/GopeedLab/gopeed/cmd/host
-          go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater.exe github.com/GopeedLab/gopeed/cmd/updater
           cd ui/flutter
           $TAG = "v$env:VERSION"
           flutter build windows --release --dart-define=UPDATE_CHANNEL=windowsPortable
@@ -160,6 +196,7 @@ jobs:
           if ("${{ matrix.arch }}" -eq "amd64") {
               # for amd64
               $release = "build\windows\x64\runner\Release\"
+              cp $system\vcruntime140_1.dll $release
               # Use the same toolchain as cgo instead of Git's bundled DLLs.
               $cc = (Get-Command -Name (go env CC) -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
               foreach ($dll in @("libstdc++-6.dll", "libgcc_s_seh-1.dll", "libwinpthread-1.dll")) {
@@ -188,13 +225,32 @@ jobs:
           }
           cp $system\msvcp140.dll $release
           cp $system\vcruntime140.dll $release
-          cp $system\vcruntime140_1.dll $release
           cp ..\..\LICENSE $release
+
+          function Assert-WindowsBundle {
+              foreach ($name in 'gopeed.exe', 'flutter_windows.dll', 'libgopeed.dll', 'cnativeapi.dll') {
+                  if (!(Test-Path "$release\$name" -PathType Leaf)) { throw "Missing $name" }
+              }
+              foreach ($file in Get-ChildItem $release -Recurse -File -Include *.exe,*.dll) {
+                  if ($env:GOARCH -eq 'arm64' -and $file.Name -eq 'vcruntime140_1.dll') {
+                      throw 'Unexpected x64-only runtime in the ARM64 bundle'
+                  }
+                  $pe = [System.Reflection.PortableExecutable.PEReader]::new($file.OpenRead())
+                  try {
+                      $machine = $pe.PEHeaders.CoffHeader.Machine
+                      if ([string]$machine -ne $env:GOARCH) { throw "Unexpected $machine binary: $file" }
+                  } finally {
+                      $pe.Dispose()
+                  }
+              }
+          }
+          Assert-WindowsBundle
 
           New-Item -Path build\windows\Output -ItemType Directory
           Compress-Archive -Path "$release*" -DestinationPath "build\windows\Output\Gopeed-$TAG-windows-${{ matrix.arch }}-portable.zip"
 
           flutter build windows --release --dart-define=UPDATE_CHANNEL=windowsInstaller
+          Assert-WindowsBundle
           cd build/windows
           echo @"
           ; Script generated by the Inno Setup Script Wizard.
@@ -299,25 +355,46 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p macos/Frameworks dist
+          # Pass ARCHS through Flutter to xcodebuild, including its native asset hooks.
+          export FLUTTER_XCODE_ONLY_ACTIVE_ARCH=NO
           for arch in arm64 amd64 universal; do
+            case "$arch" in
+              amd64) slices=(x86_64) ;;
+              arm64) slices=(arm64) ;;
+              universal) slices=(x86_64 arm64) ;;
+            esac
+            export FLUTTER_XCODE_ARCHS="${slices[*]}"
             cp "$RUNNER_TEMP/$arch/libgopeed.dylib" macos/Frameworks/
             cp "$RUNNER_TEMP/$arch/host" "$RUNNER_TEMP/$arch/updater" assets/exec/
             flutter build macos --release --dart-define=UPDATE_CHANNEL=macosDmg
             image="$RUNNER_TEMP/image-$arch"
             mkdir "$image"
             mv build/macos/Build/Products/Release/Gopeed.app "$image/"
-            framework="$image/Gopeed.app/Contents/Frameworks/libgopeed.dylib"
-            case "$arch" in
-              amd64) lipo "$framework" -verify_arch x86_64 ;;
-              arm64) lipo "$framework" -verify_arch arm64 ;;
-              universal) lipo "$framework" -verify_arch x86_64 arm64 ;;
-            esac
+            contents="$image/Gopeed.app/Contents"
+            frameworks="$contents/Frameworks"
+            for binary in "$contents/MacOS/Gopeed" "$frameworks/libgopeed.dylib" \
+                "$frameworks/App.framework/App" "$frameworks/FlutterMacOS.framework/FlutterMacOS" \
+                "$frameworks/cnativeapi.framework/cnativeapi" \
+                "$frameworks/App.framework/Resources/flutter_assets/assets/exec/"{host,updater}; do
+              lipo "$binary" -verify_arch "${slices[@]}"
+            done
             ln -s /Applications "$image/Applications"
             cp "$GITHUB_WORKSPACE/LICENSE" "$image/"
             suffix="-$arch"
             if [[ $arch == universal ]]; then suffix=''; fi
             hdiutil create -volname Gopeed -srcfolder "$image" -format UDZO "dist/Gopeed-v$VERSION-macos$suffix.dmg"
           done
+      - name: Save macOS dependency metadata for validation builds
+        if: always() && github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: macos-build-metadata
+          path: |
+            ui/flutter/macos/Podfile.lock
+            ui/flutter/macos/Runner.xcodeproj/project.pbxproj
+            ui/flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4.6.2
         with:
           name: desktop-macos
@@ -338,21 +415,41 @@ jobs:
       - uses: actions/setup-go@v5.6.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - uses: subosito/flutter-action@v2.23.0
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: ${{ matrix.os == 'ubuntu-22.04-arm' && 'main' || 'stable' }}
-      - run: |
-          sudo apt update -y
-          sudo apt install -y ninja-build libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-1 libayatana-appindicator3-dev rpm patchelf libfuse2 locate libkeybinder-3.0-dev
+      - name: Install Linux build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl unzip clang llvm lld cmake ninja-build pkg-config \
+            libgtk-3-dev libx11-dev libxi-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libkeybinder-3.0-dev \
+            libayatana-appindicator3-1 rpm rpm2cpio cpio patchelf libfuse2 locate wget
+          pkg-config --exists gtk+-3.0 x11 xi
           arch=$(uname -m)
           wget -O appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${arch}.AppImage"
           chmod +x appimagetool
           sudo mv appimagetool /usr/local/bin/
+      - uses: subosito/flutter-action@v2.23.0
+        if: matrix.os == 'ubuntu-22.04'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      # Stable has no Linux ARM64 archive; the pinned engine has native Dart and GTK artifacts.
+      - name: Set up Flutter for Linux ARM64
+        if: matrix.os == 'ubuntu-22.04-arm'
+        run: |
+          set -euo pipefail
+          [[ $RUNNER_ARCH == ARM64 && $(uname -m) == aarch64 ]]
+          sdk="$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$sdk"
+          [[ $(git -C "$sdk" rev-parse HEAD) == "$FLUTTER_REVISION" ]]
+          git -C "$sdk" switch -c stable
+          "$sdk/bin/flutter" --version
+          "$sdk/bin/cache/dart-sdk/bin/dart" --version 2>&1 | grep -F linux_arm64
+          echo "FLUTTER_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
       - name: Build
         env:
           VERSION: ${{ needs.get-release.outputs.version }}
         run: |
+          set -euo pipefail
           go build -tags nosqlite -ldflags="-w -s -X github.com/GopeedLab/gopeed/pkg/base.Version=$VERSION" -buildmode=c-shared -o ui/flutter/linux/bundle/lib/libgopeed.so github.com/GopeedLab/gopeed/bind/desktop
           go build -ldflags="-w -s" -o ui/flutter/assets/exec/host github.com/GopeedLab/gopeed/cmd/host
           go build -ldflags="-w -s" -o ui/flutter/assets/exec/updater github.com/GopeedLab/gopeed/cmd/updater
@@ -421,14 +518,34 @@ jobs:
           flutter_distributor release --name linux
           cd dist/*
 
-          ARCH="amd64"
           if [[ "${{ matrix.os }}" == *-arm ]]; then
-            ARCH="arm64"
+            ARCH=arm64
+            machine=AArch64
+          else
+            ARCH=amd64
+            machine=X86-64
           fi
 
           mv gopeed-*-linux.AppImage Gopeed-v${VERSION}-linux-${ARCH}.AppImage
           mv gopeed-*-linux.deb Gopeed-v${VERSION}-linux-${ARCH}.deb
           mv gopeed-*-linux.rpm Gopeed-v${VERSION}-linux-${ARCH}.rpm
+          # Check all three packaged payloads, not just the distributor's last build directory.
+          prefix="Gopeed-v$VERSION-linux-$ARCH"
+          [[ $(dpkg-deb -f "$prefix.deb" Architecture) == "$ARCH" ]]
+          [[ $(rpm -qp --qf '%{ARCH}' "$prefix.rpm") == "$RPM_ARCH" ]]
+          check=$(mktemp -d)
+          mkdir "$check/rpm"
+          dpkg-deb -x "$prefix.deb" "$check/deb"
+          rpm2cpio "$prefix.rpm" | (cd "$check/rpm" && cpio -idm --quiet)
+          appimage="$PWD/$prefix.AppImage"
+          chmod +x "$appimage"
+          (cd "$check" && "$appimage" --appimage-extract > /dev/null)
+          for root in "$check"/{deb,rpm}/opt/gopeed "$check/squashfs-root"; do
+            for binary in "$root/gopeed" "$root/lib/"{libapp,libflutter_linux_gtk,libgopeed,libcnativeapi}.so \
+                "$root/data/flutter_assets/assets/exec/"{host,updater}; do
+              LC_ALL=C readelf -h "$binary" | grep -E "Machine:.*$machine$"
+            done
+          done
           mv Gopeed-* ../
       - uses: actions/upload-artifact@v4.6.2
         with:
@@ -458,7 +575,7 @@ jobs:
             unzip -tq "$prefix-windows-$arch.zip"
             zip="$prefix-windows-$arch-portable.zip"
             unzip -tq "$zip"
-            for file in gopeed.exe libgopeed.dll LICENSE data/flutter_assets/assets/exec/{host,updater}.exe; do
+            for file in gopeed.exe libgopeed.dll cnativeapi.dll LICENSE data/flutter_assets/assets/exec/{host,updater}.exe; do
               unzip -Z1 "$zip" | tr '\\' '/' | grep -Fx "$file"
             done
             test -s "$prefix-macos-$arch.dmg"

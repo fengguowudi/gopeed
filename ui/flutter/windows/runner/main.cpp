@@ -2,12 +2,9 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
-#include <desktop_multi_window/desktop_multi_window_plugin.h>
-
 #include "app_links/app_links_plugin_c_api.h"
 #include "crash_handler.h"
 #include "flutter_window.h"
-#include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
 bool SendAppLinkToInstance(const std::wstring& title) {
@@ -61,12 +58,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       SendAppLinkToInstance(L"Gopeed")) {
     return EXIT_SUCCESS;
   }
-
-  DesktopMultiWindowSetWindowCreatedCallback([](void *controller) {
-    auto *flutter_view_controller =
-        reinterpret_cast<flutter::FlutterViewController *>(controller);
-    RegisterPlugins(flutter_view_controller->engine());
-  });
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 

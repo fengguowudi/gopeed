@@ -188,27 +188,24 @@ class _DownloadProgressWindowPageState extends ConsumerState<DownloadProgressWin
       try {
         final platform = defaultTargetPlatform;
         // AppKit can report non-resizable windows as zoomed even at their compact size.
-        if ((platform != TargetPlatform.macOS && await windowManager.isMaximized()) ||
-            await windowManager.isFullScreen()) {
-          break;
-        }
-        final current = await windowManager.getBounds();
-        final next = await fitWindowHeight(
+        final window = AppWindowBootstrap.window;
+        if ((platform != TargetPlatform.macOS && window.isMaximized) || window.isFullScreen) break;
+        final current = window.bounds.toRect();
+        final next = fitWindowHeight(
           current,
           preferredHeight: target.preferred,
           minimumHeight: target.minimum,
-          windowScale: platform == TargetPlatform.windows ? windowManager.getDevicePixelRatio() : null,
         );
         if (mounted && !_closing && target == _targetHeights) {
           final move = next.topLeft != current.topLeft;
           if (platform == TargetPlatform.linux) {
-            if (move) await windowManager.setPosition(next.topLeft);
+            if (move) window.position = next.topLeft.toNative();
             // A previous GTK size request may still be waiting for allocation.
             await AppWindowBootstrap.setLinuxProgressWindowSize(next.size);
           } else if (move) {
-            await windowManager.setBounds(next);
+            window.bounds = next.toNative();
           } else if (next.height != current.height) {
-            await windowManager.setSize(next.size);
+            window.setSize(next.size.toNative(), false);
           }
         }
       } catch (error) {
@@ -235,7 +232,7 @@ class _DownloadProgressWindowPageState extends ConsumerState<DownloadProgressWin
     if (_closing) return;
     _closing = true;
     try {
-      await windowManager.close();
+      if (!AppWindowBootstrap.window.close()) throw StateError('Unable to close progress window');
     } catch (error) {
       _closing = false;
       if (mounted) showAppToast(context, error.toString(), type: AppToastType.error);

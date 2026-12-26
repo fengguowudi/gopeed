@@ -7,15 +7,16 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, debugDefaultTargetPlatformOverride, kIsWeb;
-import 'package:flutter/material.dart' show Icons, Scrollbar, SelectionArea;
+import 'package:material_ui/material_ui.dart' show Icons, Scrollbar, SelectionArea;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kDoubleTapMinTime, kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 import 'package:window_manager/window_manager.dart';
 import 'package:gopeed/features/home/presentation/pages/home_page.dart';
 import 'package:gopeed/app/app.dart';
@@ -110,6 +111,7 @@ import 'package:gopeed/shared/widgets/virtual_tree_view.dart';
 import 'package:gopeed/shared/widgets/window/desktop_window_header.dart';
 import 'package:gopeed/util/updater.dart';
 
+import 'support/fake_window.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.localeTestValue = const Locale('en');
 
@@ -276,21 +278,40 @@ void main() {
     expect(AppWindowChrome.opensFilesWithViewerFor(web: false, platform: TargetPlatform.linux), isFalse);
   });
 
+  testWidgets('caption ignores maximize and restore events from another engine', (tester) async {
+    final window = FakeWindow.install();
+    await tester.pumpWidget(MaterialShadcnApp(
+      theme: AppTheme.light(),
+      materialTheme: AppTheme.materialLight(),
+      home: const AppWindowFrame(child: SizedBox.expand()),
+    ));
+    final caption = find.byType(WindowCaptionControls);
+    final maximize = find.descendant(of: caption, matching: find.byType(GestureDetector)).at(1);
+    window.maximized = true;
+    await window.emit(WindowMaximizedEvent(windowId: window.id + 1));
+    await tester.pump();
+    await tester.tap(maximize);
+    expect(window.calls.last, 'maximize');
+    await window.emit(WindowMaximizedEvent(windowId: window.id));
+    await tester.pump();
+    window.maximized = false;
+    await window.emit(WindowRestoredEvent(windowId: window.id + 1));
+    await tester.pump();
+    await tester.tap(maximize);
+    expect(window.calls.last, 'unmaximize');
+    await window.emit(WindowRestoredEvent(windowId: window.id));
+    await tester.pump();
+    await tester.tap(maximize);
+    expect(window.calls.last, 'maximize');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('desktop frame overlays global caption controls without insetting content', (WidgetTester tester) async {
-    const windowChannel = MethodChannel('window_manager');
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    final calls = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowChannel, (call) async {
-      calls.add(call.method);
-      return call.method == 'isMaximized' || call.method == 'isFullScreen' ? false : null;
-    });
-    addTearDown(() {
-      debugDefaultTargetPlatformOverride = null;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowChannel, null);
-    });
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final calls = FakeWindow.install().calls;
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const AppWindowFrame(
@@ -325,7 +346,6 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const ValueKey('window-content'))), Offset.zero);
 
     debugDefaultTargetPlatformOverride = null;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowChannel, null);
   });
 
   testWidgets('tasks page renders key content', (WidgetTester tester) async {
@@ -621,7 +641,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(FakeExtensionsController.new)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const AppComponentThemes(child: ExtensionsPage()),
@@ -706,7 +726,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(CrowdedExtensionCardController.new)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const AppComponentThemes(child: ExtensionsPage()),
@@ -732,7 +752,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [extensionsControllerProvider.overrideWith(UpdateableExtensionsController.new)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: const ExtensionsPage(),
@@ -756,7 +776,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(() => controller)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -833,7 +853,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(FakeExtensionsController.new)],
-        child: shad.ShadcnApp.router(
+        child: MaterialShadcnApp.router(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           routerConfig: router,
@@ -867,7 +887,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [extensionsControllerProvider.overrideWith(() => controller)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: const ExtensionsPage(),
@@ -936,7 +956,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(FakeExtensionsController.new)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -974,7 +994,7 @@ void main() {
         overrides: [
           extensionsControllerProvider.overrideWith(() => DevReadmeExtensionsController(extensionDirectory.path)),
         ],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -998,7 +1018,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(LoadingExtensionsController.new)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -1018,7 +1038,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(LoadingMoreExtensionsController.new)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -1043,7 +1063,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(FakeExtensionsController.new)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const AppComponentThemes(child: ExtensionsPage()),
@@ -1104,7 +1124,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(() => controller = FakeExtensionsController())],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -1138,7 +1158,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [extensionsControllerProvider.overrideWith(() => controller = PaginatedExtensionsController())],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: const ExtensionsPage(),
@@ -1167,7 +1187,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [extensionsControllerProvider.overrideWith(BusyInstallExtensionsController.new)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: const ExtensionsPage(),
@@ -1210,7 +1230,7 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: shad.ShadcnApp(
+            child: MaterialShadcnApp(
               theme: AppTheme.light(),
               materialTheme: AppTheme.materialLight(),
               home: const ExtensionsPage(),
@@ -1286,7 +1306,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [extensionsControllerProvider.overrideWith(FakeExtensionsController.new)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: const ExtensionsPage(),
@@ -1344,7 +1365,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [extensionsControllerProvider.overrideWith(() => controller)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: const ExtensionsPage(),
@@ -1373,7 +1394,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [extensionsControllerProvider.overrideWith(FakeExtensionsController.new)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: const ExtensionsPage(),
@@ -2014,7 +2035,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -2052,7 +2073,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -2080,7 +2101,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -2381,7 +2402,7 @@ void main() {
     var changeCount = 0;
     var openCount = 0;
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Center(
@@ -2412,7 +2433,7 @@ void main() {
   ) async {
     await _setTestSize(tester, const Size(800, 700));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Builder(
@@ -2477,7 +2498,7 @@ void main() {
     await _setTestSize(tester, const Size(320, 568));
     var mcpRunning = false;
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Builder(
@@ -2617,7 +2638,7 @@ void main() {
   testWidgets('shared toast appears at top center with content-driven width', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(1024, 700));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(
@@ -2738,7 +2759,7 @@ void main() {
     var loading = false;
     late StateSetter setButtonState;
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Center(
@@ -2995,7 +3016,7 @@ void main() {
 
     Future<({Size label, Size control})> layoutAt(double width) async {
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Center(
@@ -3067,8 +3088,9 @@ void main() {
     final button = find.byKey(const ValueKey('check-app-update-button'));
     final progress = find.descendant(of: button, matching: find.byType(shad.CircularProgressIndicator));
     expect(progress, findsOneWidget);
-    expect(tester.widget<shad.CircularProgressIndicator>(progress).color, AppPalette.light.textMuted);
-    expect(tester.widget<shad.CircularProgressIndicator>(progress).backgroundColor, AppPalette.light.border);
+    final theme = shad.ComponentTheme.maybeOf<shad.CircularProgressIndicatorTheme>(tester.element(progress))!;
+    expect(theme.color, AppPalette.light.textMuted);
+    expect(theme.backgroundColor, AppPalette.light.border);
     expect(find.descendant(of: button, matching: find.text('Check for Updates')), findsOneWidget);
     expect(find.text('正在检查'), findsNothing);
   });
@@ -3206,7 +3228,7 @@ void main() {
   testWidgets('light task card hover uses a distinct semantic surface', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(760, 220));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -3512,7 +3534,7 @@ void main() {
   testWidgets('app focus outlines use the compact global border', (WidgetTester tester) async {
     late shad.FocusOutlineTheme focusTheme;
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(AppThemeColor.purple),
         materialTheme: AppTheme.materialLight(AppThemeColor.purple),
         home: AppComponentThemes(
@@ -3535,7 +3557,7 @@ void main() {
     final searchController = TextEditingController();
     addTearDown(searchController.dispose);
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(AppThemeColor.purple),
         materialTheme: AppTheme.materialLight(AppThemeColor.purple),
         home: TasksTopBar(
@@ -3581,7 +3603,7 @@ void main() {
     addTearDown(searchController.dispose);
 
     Widget appFor(Locale locale) {
-      return shad.ShadcnApp(
+      return MaterialShadcnApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         theme: AppTheme.light(),
@@ -3629,7 +3651,7 @@ void main() {
     await _setTestSize(tester, const Size(760, 620));
     var selected = <int>[];
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: _singleResolveTree(
@@ -3680,7 +3702,7 @@ void main() {
     await _setTestSize(tester, const Size(760, 620));
     var selected = <int>[];
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -3705,7 +3727,7 @@ void main() {
     expect(tree.branchLine, same(shad.BranchLine.path));
     expect(tree.rowHeight, 36);
     expect(
-      tester.widgetList<shad.Checkbox>(find.byType(shad.Checkbox)).every((checkbox) => checkbox.size == null),
+      tester.widgetList<shad.Checkbox>(find.byType(shad.Checkbox)).every((checkbox) => checkbox.theme?.size == null),
       isTrue,
     );
     final checkboxes = find.byType(shad.Checkbox);
@@ -3824,7 +3846,7 @@ void main() {
     await _setTestSize(tester, const Size(760, 620));
     var selected = <int>[];
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -3875,7 +3897,7 @@ void main() {
     const longName =
         'this-is-a-very-long-file-name-that-needs-horizontal-scrolling-to-be-read-completely.archive.tar.gz';
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -3932,7 +3954,7 @@ void main() {
     await _setTestSize(tester, const Size(820, 420));
     const shortName = 'short.zip';
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -3960,7 +3982,7 @@ void main() {
       (index) => FileInfo(path: 'folder-${index ~/ 100}', name: 'file-$index.bin', size: index),
     );
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -4079,7 +4101,7 @@ void main() {
         final task = _apiTransferTask(id: 'zero-speed', status: status, uploading: false, speed: 0, uploadSpeed: 0);
         task.meta.res = Resource(size: 1024, files: []);
         await tester.pumpWidget(
-          shad.ShadcnApp(
+          MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: Padding(
@@ -4130,7 +4152,7 @@ void main() {
     task.meta.res = Resource(size: 1024, files: []);
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskDetailsView(
@@ -4242,7 +4264,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -4272,7 +4294,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Padding(
@@ -4302,7 +4324,7 @@ void main() {
     await _setTestSize(tester, const Size(1024, 220));
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -4353,7 +4375,7 @@ void main() {
       var opened = 0;
       await _setTestSize(tester, Size(width, 220));
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Padding(
@@ -4417,7 +4439,7 @@ void main() {
 
   testWidgets('speed monitor displays supplied task totals without simulated updates', (WidgetTester tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const SizedBox(
@@ -4435,7 +4457,7 @@ void main() {
 
   testWidgets('speed monitor adapts units for low transfer rates', (WidgetTester tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const SizedBox(
@@ -4482,7 +4504,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -4533,7 +4555,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -4566,7 +4588,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -4609,7 +4631,7 @@ void main() {
 
     Future<void> pumpTask(TaskRecord task) async {
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Padding(
@@ -4658,7 +4680,7 @@ void main() {
             ),
           ),
         ],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Stack(
@@ -4765,7 +4787,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskDetailsView(task: task, mobile: false, onOpenStorage: () {}, onUpdateUrl: (_) async {}),
@@ -4790,7 +4812,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskDetailsView(task: task, mobile: false, onOpenStorage: () {}, onUpdateUrl: (_) async {}),
@@ -4835,7 +4857,7 @@ void main() {
             ),
           ),
         ],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Stack(
@@ -4872,7 +4894,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Stack(
@@ -4950,7 +4972,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskDetailsView(
@@ -5030,7 +5052,7 @@ void main() {
       addTearDown(router.dispose);
       await tester.pumpWidget(
         ProviderScope(
-          child: shad.ShadcnApp.router(
+          child: MaterialShadcnApp.router(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             routerConfig: router,
@@ -5064,7 +5086,7 @@ void main() {
     var openedStorage = false;
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskDetailsView(
@@ -5102,7 +5124,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Stack(
@@ -5171,7 +5193,7 @@ void main() {
 
     Future<void> pumpManager({required bool webActions, required bool desktopActions}) async {
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskFileManagerView(task: task, webActions: webActions, desktopActions: desktopActions),
@@ -5247,7 +5269,7 @@ void main() {
     await _setTestSize(tester, const Size(390, 240));
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: ListView(
@@ -5279,7 +5301,7 @@ void main() {
       (index) => index < 2100 ? TaskPieceState.completed : TaskPieceState.pending,
     );
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -5302,7 +5324,7 @@ void main() {
     await _setTestSize(tester, const Size(440, 640));
     final pieces = List<TaskPieceState>.filled(5000, TaskPieceState.pending);
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -5339,7 +5361,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [taskStatsProvider.overrideWith((ref, request) async => stats)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskStatisticsTab(
@@ -5370,7 +5392,7 @@ void main() {
   testWidgets('empty peer table keeps its sortable column headers', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(440, 500));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -5402,7 +5424,7 @@ void main() {
   testWidgets('peer table displays the remote completion percentage', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(1024, 500));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -5451,7 +5473,7 @@ void main() {
   testWidgets('ED2K peer table keeps protocol-specific columns', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(1024, 500));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -5486,7 +5508,7 @@ void main() {
   testWidgets('HTTP connection lanes keep metadata and progress on one compact row', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(390, 640));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -5583,7 +5605,7 @@ void main() {
   testWidgets('HTTP connections use indeterminate progress only when total is unknown', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(390, 320));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -5611,7 +5633,7 @@ void main() {
   testWidgets('HTTP connection progress stays static while its task is paused', (WidgetTester tester) async {
     await _setTestSize(tester, const Size(390, 320));
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: const Padding(
@@ -5664,7 +5686,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: shad.Scaffold(
@@ -5753,7 +5775,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(
@@ -5803,7 +5825,7 @@ void main() {
     final task = _taskRecord(id: 'cancel-update-url', name: 'archive.zip', status: TaskStatus.paused);
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(
@@ -5834,7 +5856,7 @@ void main() {
     await _setTestSize(tester, const Size(520, 620));
     bool? keepFiles;
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Builder(
@@ -5871,7 +5893,7 @@ void main() {
     await _setTestSize(tester, const Size(520, 620));
     PendingUpdateDecision? decision;
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Builder(
@@ -5989,7 +6011,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.checklist_rtl_outlined));
     await tester.pump(const Duration(milliseconds: 250));
     expect(
-      tester.widgetList<shad.Checkbox>(find.byType(shad.Checkbox)).every((item) => item.activeColor == null),
+      tester.widgetList<shad.Checkbox>(find.byType(shad.Checkbox)).every((item) => item.theme?.activeColor == null),
       isTrue,
     );
     await tester.tap(find.text('first.zip'));
@@ -6075,7 +6097,7 @@ void main() {
     var openedCount = 0;
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Padding(
@@ -6131,7 +6153,7 @@ void main() {
         var revealed = 0;
         var opened = 0;
         await tester.pumpWidget(
-          shad.ShadcnApp(
+          MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: Padding(
@@ -6187,7 +6209,7 @@ void main() {
       var revealedCount = 0;
 
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Padding(
@@ -6247,7 +6269,7 @@ class _ResponsiveMenuHarnessState extends State<_ResponsiveMenuHarness> {
 
   @override
   Widget build(BuildContext context) {
-    return shad.ShadcnApp(
+    return MaterialShadcnApp(
       theme: AppTheme.light(),
       materialTheme: AppTheme.materialLight(),
       home: ResponsiveMenuLayout<String>(
@@ -6313,7 +6335,7 @@ class _SettingsTestAppState extends State<_SettingsTestApp> {
 
   @override
   Widget build(BuildContext context) {
-    return shad.ShadcnApp.router(
+    return MaterialShadcnApp.router(
       theme: widget.dark ? AppTheme.dark() : AppTheme.light(),
       materialTheme: widget.dark ? AppTheme.materialDark() : AppTheme.materialLight(),
       builder: (context, child) {
@@ -6334,7 +6356,7 @@ class _CreateTaskPageHarness extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return shad.ShadcnApp(
+    return MaterialShadcnApp(
       theme: AppTheme.light(),
       materialTheme: AppTheme.materialLight(),
       home: const AppComponentThemes(child: CreateTaskWindowPage()),

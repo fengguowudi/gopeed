@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_path_placeholder_button.dart';
 
@@ -15,7 +15,7 @@ void main() {
       addTearDown(controller.dispose);
       controller.selection = const TextSelection(baseOffset: 11, extentOffset: 18);
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Center(child: AppPathPlaceholderButton(controller: controller)),

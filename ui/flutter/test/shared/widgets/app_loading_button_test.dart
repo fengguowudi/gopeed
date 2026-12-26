@@ -5,11 +5,12 @@ import 'package:gopeed/shared/theme/app_palette.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_loading_button.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   testWidgets('loading buttons replace only the icon and preserve their color family', (tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.dark(),
         materialTheme: AppTheme.materialDark(),
         home: AppComponentThemes(
@@ -69,15 +70,13 @@ void main() {
     expect(find.descendant(of: brand, matching: find.byIcon(shad.LucideIcons.download)), findsNothing);
     expect(find.descendant(of: primary, matching: find.byIcon(shad.LucideIcons.save)), findsNothing);
 
-    final secondaryProgress = tester.widget<shad.CircularProgressIndicator>(
-      find.descendant(of: secondary, matching: find.byType(shad.CircularProgressIndicator)),
-    );
-    final brandProgress = tester.widget<shad.CircularProgressIndicator>(
-      find.descendant(of: brand, matching: find.byType(shad.CircularProgressIndicator)),
-    );
-    final primaryProgress = tester.widget<shad.CircularProgressIndicator>(
-      find.descendant(of: primary, matching: find.byType(shad.CircularProgressIndicator)),
-    );
+    shad.CircularProgressIndicatorTheme progressTheme(Finder button) =>
+        shad.ComponentTheme.maybeOf<shad.CircularProgressIndicatorTheme>(
+          tester.element(find.descendant(of: button, matching: find.byType(shad.CircularProgressIndicator))),
+        )!;
+    final secondaryProgress = progressTheme(secondary);
+    final brandProgress = progressTheme(brand);
+    final primaryProgress = progressTheme(primary);
     expect(
       tester.widget<shad.Clickable>(find.descendant(of: primary, matching: find.byType(shad.Clickable))).enabled,
       isFalse,
@@ -105,7 +104,7 @@ void main() {
 
   testWidgets('text-only loading buttons replace their label with a centered loader', (tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.dark(),
         materialTheme: AppTheme.materialDark(),
         home: AppComponentThemes(

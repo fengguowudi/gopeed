@@ -2,8 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
-import 'package:flutter/material.dart' show Icons;
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +29,9 @@ import 'package:gopeed/features/tasks/presentation/widgets/task_file_manager.dar
 import 'package:gopeed/shared/theme/app_design_tokens.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
+import '../../../support/fake_window.dart';
 api.Task member(String id, {String name = 'member.txt', bool bt = false, String status = 'running'}) =>
     api.Task.fromJson({
       'id': id,
@@ -166,7 +167,7 @@ Future<({GroupTasks controller, GoRouter router})> showHome(WidgetTester tester,
         appRuntimeControllerProvider.overrideWith(GroupRuntime.new),
         appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry))),
       ],
-      child: shad.ShadcnApp.router(
+      child: MaterialShadcnApp.router(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         builder: (context, child) => MediaQuery(
@@ -345,10 +346,7 @@ void main() {
   testWidgets(
     'Linux task menu offers details without a native download progress window',
     (tester) async {
-      const channel = MethodChannel('window_manager');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (_) async => false);
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      FakeWindow.install();
 
       await showHome(tester, 1100);
       await tester.tapAt(tester.getCenter(card('group')), buttons: kSecondaryMouseButton);

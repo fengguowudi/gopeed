@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' as material;
+import 'package:material_ui/material_ui.dart' as material;
 import 'package:flutter/painting.dart' show TextStyle;
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
@@ -118,6 +118,7 @@ class AppTheme {
   }
 
   static material.ThemeData _buildMaterialTheme({required AppPalette palette, required Brightness brightness}) {
+    final typography = _typography();
     final theme = material.ThemeData.from(
       colorScheme: material.ColorScheme.fromSeed(
         seedColor: palette.brand,
@@ -130,7 +131,10 @@ class AppTheme {
     final fallback = _fontFamilyFallback;
     return theme.copyWith(
       extensions: <material.ThemeExtension<dynamic>>[palette],
-      textTheme: fallback != null ? theme.textTheme.apply(fontFamilyFallback: fallback) : theme.textTheme,
+      // MaterialLayer now sits inside ShadcnApp. Keep its default text from overriding the app's font and line metrics.
+      textTheme: (fallback == null ? theme.textTheme : theme.textTheme.apply(fontFamilyFallback: fallback)).copyWith(
+        bodyMedium: typography.sans.merge(typography.base).copyWith(inherit: false, color: palette.textPrimary),
+      ),
       primaryTextTheme: fallback != null
           ? theme.primaryTextTheme.apply(fontFamilyFallback: fallback)
           : theme.primaryTextTheme,

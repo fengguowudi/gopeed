@@ -23,12 +23,11 @@ class AppPathPlaceholderButton extends StatelessWidget {
       ('%day%', l10n.placeholderDay, day),
       ('%date%', l10n.placeholderDate, '$year-$month-$day'),
     ];
-    const PopoverOverlayHandler().show<void>(
-      context: context,
+    const PopoverConfiguration(
       alignment: Alignment.topLeft,
       anchorAlignment: Alignment.bottomLeft,
-      offset: const Offset(0, AppDesignTokens.space4),
-      builder: (popoverContext) => Card(
+      offset: Offset(0, AppDesignTokens.space4),
+    ).show<void>(context, (popoverContext) => Card(
         padding: const EdgeInsets.all(AppDesignTokens.space8),
         child: SizedBox(
           width: (MediaQuery.sizeOf(context).width - 80).clamp(180.0, 320.0),

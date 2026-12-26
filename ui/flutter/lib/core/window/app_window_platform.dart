@@ -1,5 +1,7 @@
 import 'app_window_platform_stub.dart' if (dart.library.io) 'app_window_platform_io.dart' as platform;
 
+export 'app_window_platform_stub.dart' if (dart.library.io) 'app_window_platform_io.dart' show windowForCurrentEngine;
+
 /// The host OS version string, or null when the platform does not report one.
 String? get currentOperatingSystemVersion => platform.currentOperatingSystemVersion;
 

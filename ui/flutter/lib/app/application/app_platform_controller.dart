@@ -5,8 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:launch_at_startup/launch_at_startup.dart';
-import 'package:tray_manager/tray_manager.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver, Locale;
 import 'package:window_manager/window_manager.dart';
 
 import '../../api/api.dart' as api;
@@ -16,6 +15,7 @@ import '../../core/libgopeed_boot.dart';
 import '../../core/capabilities/app_capabilities.dart';
 import '../../core/entry/app_startup_options.dart';
 import '../../core/utils/file_explorer.dart';
+import '../../core/window/app_tray.dart';
 import '../../core/window/app_window_bootstrap.dart';
 import '../../core/window/window_capability_transport.dart';
 import '../../features/tasks/application/download_progress_window_controller.dart';
@@ -58,12 +58,18 @@ class AppPlatformState {
 
 enum AppUpdateStatus { idle, checking, upToDate, available, failed }
 
-class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowListener, TrayListener {
+class AppPlatformController extends AsyncNotifier<AppPlatformState> with WidgetsBindingObserver {
   @protected
   bool get isDesktop => Util.isDesktop();
 
   bool _started = false;
-  String? _trayLocaleConfig;
+  AppTray? _tray;
+  bool _trayAvailable = false;
+  bool _exiting = false;
+  bool _wasMaximized = false;
+  bool _wasMinimized = false;
+  ListenerId? _windowListener;
+  Window get _window => AppWindowBootstrap.window;
   WindowStateConfig? _windowStateAwaitingRestore;
   bool _updateInitialized = false;
   bool _launchAtStartup = false;
@@ -73,7 +79,8 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
   String? _updateError;
   Future<VersionInfo?>? _checkUpdateFuture;
   late final void Function() _windowsResizeSave = Util.debounce(() async {
-    final size = await windowManager.getSize();
+    if (!ref.mounted || _exiting || _window.isMinimized || _window.isMaximized) return;
+    final size = _window.size.toSize();
     await ref.read(appRuntimeControllerProvider.notifier).updateExtraConfig((extra) {
       extra.windowState
         ..width = size.width
@@ -93,8 +100,8 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
     ref.onDispose(() {
       if (!_started) return;
       _started = false;
-      windowManager.removeListener(this);
-      trayManager.removeListener(this);
+      _disposeTray();
+      _removeWindowListener();
       unawaited(HostRpcService.instance.stop());
       unawaited(AppWindowCapabilityHost.instance.stop());
     });
@@ -115,7 +122,7 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
   }
 
   Future<void> _handleRuntimeChange(AppRuntimeState? runtime) async {
-    if (runtime == null || kIsWeb) return;
+    if (runtime == null || kIsWeb || _exiting) return;
     if (!isDesktop) {
       _scheduleInitialUpdateCheck();
       return;
@@ -126,10 +133,8 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
       _emit();
       return;
     }
+    _updateTray();
     await _updateTaskbarEntry(runtime.downloaderConfig.extra);
-    if (_trayLocaleConfig != runtime.downloaderConfig.extra.locale) {
-      await _initTray();
-    }
   }
 
   void _scheduleInitialUpdateCheck() {
@@ -141,40 +146,40 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
   Future<void> _start() async {
     _started = true;
     final extra = ref.read(appRuntimeControllerProvider).value!.downloaderConfig.extra;
-    // The window comes first: it must not stay hidden if a later step fails.
-    windowManager.addListener(this);
-    await _initMainWindow(extra);
-    await windowManager.setPreventClose(true);
+    _wasMaximized = _window.isMaximized;
+    _windowListener = _window.addListener(_onWindowEvent);
+    WidgetsBinding.instance.addObserver(this);
+    _updateTray();
+    _initMainWindow(extra);
+    if (!_trayAvailable) AppWindowBootstrap.showMainWindow();
     await AppWindowCapabilityHost.instance.start(LocalAppCapabilities.instance.registry);
-    await _initTray();
     await _initHostRpc();
     unawaited(_initDesktopIntegrations());
     await _initLaunchAtStartup();
   }
 
-  Future<void> _initMainWindow(ExtraConfig extra) async {
+  void _initMainWindow(ExtraConfig extra) {
     final options = ref.read(appStartupOptionsProvider);
     if (!AppWindowBootstrap.appliesStartupWindowMode) {
-      await AppWindowBootstrap.restoreMainWindowState(extra.windowState, hidden: options.hidden);
+      AppWindowBootstrap.restoreMainWindowState(extra.windowState, hidden: options.hidden);
       return;
     }
-    await AppWindowBootstrap.mainWindowReady;
     final mode = extra.resolveStartupWindowMode();
-    _hideTaskbarEntry = mode == StartupWindowMode.tray;
-    await windowManager.setSkipTaskbar(_hideTaskbarEntry);
+    _hideTaskbarEntry = _trayAvailable && mode == StartupWindowMode.tray;
+    _window.isVisibleInTaskbar = !_hideTaskbarEntry;
     switch (options.windowAction(mode)) {
       case StartupWindowAction.show:
-        await AppWindowBootstrap.restoreMainWindowState(extra.windowState, hidden: true);
-        await _showMainWindow();
-        if (extra.windowState.isMaximized) await windowManager.maximize();
+        AppWindowBootstrap.restoreMainWindowState(extra.windowState, hidden: true);
+        AppWindowBootstrap.showMainWindow();
+        if (extra.windowState.isMaximized) _window.maximize();
       case StartupWindowAction.minimize:
-        // A minimized window ignores size changes and maximizing would restore
-        // it, so its saved state waits for the first restore.
+        // Apply saved geometry on restore, not while the window is minimized.
         _windowStateAwaitingRestore = extra.windowState;
-        await windowManager.show(inactive: true);
-        await windowManager.minimize();
+        _window
+          ..showInactive()
+          ..minimize();
       case StartupWindowAction.hide:
-        await AppWindowBootstrap.restoreMainWindowState(extra.windowState, hidden: true);
+        AppWindowBootstrap.restoreMainWindowState(extra.windowState, hidden: true);
         AppWindowBootstrap.maximizeOnFirstShow(extra.windowState);
     }
   }
@@ -182,62 +187,39 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
   /// Applies a changed setting to the running app.
   Future<void> _updateTaskbarEntry(ExtraConfig extra) async {
     if (!AppWindowBootstrap.appliesStartupWindowMode) return;
-    final hide = extra.resolveStartupWindowMode() == StartupWindowMode.tray;
+    final hide = _trayAvailable && extra.resolveStartupWindowMode() == StartupWindowMode.tray;
     if (_hideTaskbarEntry == hide) return;
     _hideTaskbarEntry = hide;
-    await windowManager.setSkipTaskbar(hide);
+    _window.isVisibleInTaskbar = !hide;
     // macOS hides the window while it changes the activation policy.
     await Future<void>.delayed(const Duration(milliseconds: 100));
     await _showMainWindow();
   }
 
-  Future<void> _initTray() async {
-    final localeConfig = ref.read(appRuntimeControllerProvider).value?.downloaderConfig.extra.locale ?? '';
-    final locale = appLocalizationsFor(localeConfig);
-    if (Util.isWindows()) {
-      await trayManager.setIcon('assets/tray_icon/icon.ico');
-    } else if (Util.isMacos()) {
-      await trayManager.setIcon('assets/tray_icon/icon_mac.png', isTemplate: true);
-    } else if (Util.isFlatpak() || Platform.environment.containsKey('SNAP')) {
-      await trayManager.setIcon('com.gopeed.Gopeed');
-    } else {
-      await trayManager.setIcon('assets/tray_icon/icon.png');
-    }
-
-    final version = _safeVersionLabel(locale.version);
-    final menu = Menu(
-      items: [
-        MenuItem(label: locale.show, onClick: (_) => _showMainWindow()),
-        MenuItem.separator(),
-        MenuItem(label: locale.create, onClick: (_) => _openCreateTask()),
-        MenuItem(
-          label: locale.startAll,
-          onClick: (_) => unawaited(ref.read(gopeedServiceProvider).continueAllTasks(null)),
-        ),
-        MenuItem(
-          label: locale.pauseAll,
-          onClick: (_) => unawaited(ref.read(gopeedServiceProvider).pauseAllTasks(null)),
-        ),
-        MenuItem(label: locale.openFolder, onClick: (_) => _openDownloadFolder()),
-        MenuItem(label: locale.setting, onClick: (_) => _go('/settings')),
-        MenuItem.separator(),
-        MenuItem(
-          label: locale.donate,
-          onClick: (_) => unawaited(launchUrl(Uri.parse('https://gopeed.com/docs/donate'))),
-        ),
-        MenuItem(label: version),
-        MenuItem.separator(),
-        MenuItem(label: locale.exit, onClick: (_) => _exit()),
-      ],
+  bool _updateTray() {
+    if (!ref.mounted || _exiting || !_started || kIsWeb || !isDesktop) return false;
+    final tray = _tray ??= AppTray(
+      showMainWindow: _showMainWindow,
+      openCreateTask: _openCreateTask,
+      startAll: () => ref.read(gopeedServiceProvider).continueAllTasks(null),
+      pauseAll: () => ref.read(gopeedServiceProvider).pauseAllTasks(null),
+      openDownloadFolder: _openDownloadFolder,
+      navigate: _go,
+      exit: _exit,
     );
+    final config = ref.read(appRuntimeControllerProvider).value?.downloaderConfig.extra.locale ?? '';
+    return _trayAvailable = tray.update(config);
+  }
 
-    if (!Util.isLinux()) {
-      await trayManager.setToolTip('Gopeed');
-    }
-    await trayManager.setContextMenu(menu);
-    trayManager.removeListener(this);
-    trayManager.addListener(this);
-    _trayLocaleConfig = localeConfig;
+  void _disposeTray() {
+    _trayAvailable = false;
+    _tray?.dispose();
+    _tray = null;
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    _updateTray();
   }
 
   Future<void> _initHostRpc() async {
@@ -386,18 +368,8 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
     state = AsyncValue.data(_snapshot());
   }
 
-  String _safeVersionLabel(String label) {
-    try {
-      return '$label（$appVersion）';
-    } catch (_) {
-      return label;
-    }
-  }
-
   Future<void> _showMainWindow() async {
-    await windowManager.show();
-    // Focusing also restores a minimized window.
-    await windowManager.focus();
+    AppWindowBootstrap.showMainWindow();
   }
 
   Future<void> _openDownloadFolder() async {
@@ -433,79 +405,64 @@ class AppPlatformController extends AsyncNotifier<AppPlatformState> with WindowL
     }
   }
 
+  void _removeWindowListener() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_windowListener != null) _window.removeListener(_windowListener!);
+    _windowListener = null;
+  }
+
   Future<void> _exit() async {
+    if (_exiting) return;
+    _exiting = true;
+    _disposeTray();
+    _removeWindowListener();
     try {
       await HostRpcService.instance.stop();
       await AppWindowCapabilityHost.instance.stop();
       await LibgopeedBoot.instance.stop();
-    } catch (_) {}
-    await windowManager.destroy();
+    } catch (error, stackTrace) {
+      logger.w('Shutdown failed', error: error, stackTrace: stackTrace);
+    }
+    await AppWindowBootstrap.exitApplication();
   }
 
-  @override
-  void onWindowClose() async {
-    final isPreventClose = await windowManager.isPreventClose();
-    if (isPreventClose) {
-      await windowManager.hide();
+  void _onWindowEvent(WindowEvent event) {
+    if (_exiting || !ref.mounted || event.windowId != _window.id) return;
+    switch (event) {
+      case WindowCloseRequestedEvent(:final request):
+        request.cancel();
+        if (_trayAvailable) {
+          _window.hide();
+        } else {
+          Timer.run(_exit);
+        }
+      case WindowFocusedEvent():
+        if (_hideTaskbarEntry && _trayAvailable && _window.isVisibleInTaskbar) _window.isVisibleInTaskbar = false;
+      case WindowMinimizedEvent():
+        _wasMinimized = true;
+        if (_trayAvailable && _hideTaskbarEntry && Util.isWindows()) _window.hide();
+      case WindowMaximizedEvent():
+        _wasMinimized = false;
+        _saveMaximized(true);
+      case WindowRestoredEvent():
+        // Native restore covers both unminimize and unmaximize.
+        if (!_wasMinimized && _wasMaximized && !_window.isMaximized) _saveMaximized(false);
+        _wasMinimized = false;
+        final state = _windowStateAwaitingRestore;
+        _windowStateAwaitingRestore = null;
+        if (state != null) AppWindowBootstrap.restoreMainWindowState(state, hidden: false);
+      case WindowResizedEvent():
+        _windowsResizeSave();
+      default:
+        break;
     }
   }
 
-  @override
-  void onWindowFocus() {
-    // Showing the window brings its taskbar or Dock entry back.
-    if (_hideTaskbarEntry) {
-      unawaited(windowManager.setSkipTaskbar(true));
-    }
-  }
-
-  @override
-  void onWindowMinimize() {
-    // Without a taskbar entry, a minimized window would be left on the desktop.
-    if (_hideTaskbarEntry && Util.isWindows()) {
-      unawaited(windowManager.hide());
-    }
-  }
-
-  @override
-  void onTrayIconMouseDown() {
-    unawaited(_showMainWindow());
-  }
-
-  @override
-  void onTrayIconRightMouseDown() {
-    // Windows requires a foreground menu owner to dismiss on outside clicks.
-    // ignore: deprecated_member_use
-    trayManager.popUpContextMenu(bringAppToFront: true);
-  }
-
-  @override
-  void onWindowRestore() {
-    final windowState = _windowStateAwaitingRestore;
-    if (windowState == null) return;
-    _windowStateAwaitingRestore = null;
-    unawaited(AppWindowBootstrap.restoreMainWindowState(windowState, hidden: false));
-  }
-
-  @override
-  void onWindowMaximize() {
-    unawaited(
-      ref.read(appRuntimeControllerProvider.notifier).updateExtraConfig((extra) {
-        extra.windowState.isMaximized = true;
-      }),
-    );
-  }
-
-  @override
-  void onWindowUnmaximize() {
-    unawaited(
-      ref.read(appRuntimeControllerProvider.notifier).updateExtraConfig((extra) {
-        extra.windowState.isMaximized = false;
-      }),
-    );
-  }
-
-  @override
-  void onWindowResize() {
-    _windowsResizeSave();
+  void _saveMaximized(bool value) {
+    if (_wasMaximized == value) return;
+    _wasMaximized = value;
+    unawaited(ref.read(appRuntimeControllerProvider.notifier).updateExtraConfig((extra) {
+      extra.windowState.isMaximized = value;
+    }));
   }
 }

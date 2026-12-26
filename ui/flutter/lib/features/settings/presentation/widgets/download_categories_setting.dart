@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Divider, Icons;
+import 'package:material_ui/material_ui.dart' show Divider, Icons;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 

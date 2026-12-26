@@ -58,7 +58,7 @@ class RpcServerHandle {
   final HttpServer server;
   final Future<void> Function()? _cleanup;
 
-  RpcServerHandle({required this.binding, required this.server, Future<void> Function()? cleanup}) : _cleanup = cleanup;
+  RpcServerHandle({required this.binding, required this.server, this._cleanup});
 
   Future<void> close({bool force = true}) async {
     await server.close(force: force);

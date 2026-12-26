@@ -6,6 +6,7 @@ import 'package:gopeed/features/tasks/presentation/widgets/task_file_tree.dart';
 import 'package:gopeed/features/tasks/presentation/widgets/task_progress_bar.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final width in [390.0, 700.0, 1024.0]) {
@@ -46,7 +47,7 @@ void main() {
         ],
       );
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Padding(
@@ -109,7 +110,7 @@ void main() {
         files: [api.FileRuntimeStatus(index: 0, size: total, downloaded: 10)],
       );
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Padding(

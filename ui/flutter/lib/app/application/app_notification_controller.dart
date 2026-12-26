@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as path;
-import 'package:window_manager/window_manager.dart';
+import '../../core/window/app_window_bootstrap.dart';
 
 import '../../api/model/task.dart' as api_task;
 import '../../core/capabilities/app_capabilities.dart';
@@ -310,7 +310,6 @@ class AppNotificationController extends AsyncNotifier<AppNotificationState> {
 
   @visibleForTesting
   Future<void> bringWindowToFront() async {
-    await windowManager.show();
-    await windowManager.focus();
+    AppWindowBootstrap.showMainWindow();
   }
 }

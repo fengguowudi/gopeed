@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
@@ -29,6 +30,9 @@ import 'package:gopeed/l10n/l10n.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/theme/app_design_tokens.dart';
 
+import '../../../support/fake_window.dart';
+import 'package:gopeed/core/window/app_window_bounds.dart';
+
 void main() {
   const linuxProgress = MethodChannel('gopeed/progress_window');
   setUpAll(() async {
@@ -43,53 +47,21 @@ void main() {
   testWidgets(
     'the native progress window disables resizing and skips unsupported shadows',
     (tester) async {
-      const window = MethodChannel('window_manager');
-      const screen = MethodChannel('dev.leanflutter.plugins/screen_retriever');
-      const display = {
-        'id': 'primary',
-        'size': {'width': 1920.0, 'height': 1080.0},
-        'visiblePosition': {'dx': 0.0, 'dy': 0.0},
-      };
+      final window = FakeWindow.install();
       final messenger = tester.binding.defaultBinaryMessenger;
-      final calls = <MethodCall>[];
       final linuxSizes = <dynamic>[];
       messenger.setMockMethodCallHandler(linuxProgress, (call) async {
         expect(call.method, 'setSize');
         linuxSizes.add(call.arguments);
         return null;
       });
-      messenger.setMockMethodCallHandler(window, (call) async {
-        calls.add(call);
-        return switch (call.method) {
-          'isFullScreen' || 'isMaximized' || 'isMinimized' => false,
-          'getBounds' => {'x': 0.0, 'y': 0.0, 'width': 500.0, 'height': 224.0},
-          _ => null,
-        };
-      });
-      messenger.setMockMethodCallHandler(
-        screen,
-        (call) async => switch (call.method) {
-          'getAllDisplays' => {
-            'displays': [display],
-          },
-          'getCursorScreenPoint' => {'dx': 0.0, 'dy': 0.0},
-          'getPrimaryDisplay' => display,
-          _ => null,
-        },
-      );
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(linuxProgress, null);
-        messenger.setMockMethodCallHandler(window, null);
-        messenger.setMockMethodCallHandler(screen, null);
-      });
+      addTearDown(() => messenger.setMockMethodCallHandler(linuxProgress, null));
 
       await AppWindowBootstrap.setupSubWindow(AppWindowType.downloadProgress, localeConfig: 'en');
-      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 180));
-      Iterable<dynamic> arguments(String method) =>
-          calls.where((call) => call.method == method).map((call) => call.arguments);
-      expect(arguments('setTitle').single, {'title': 'Download progress'});
-      expect(arguments('setResizable').single, {'isResizable': false});
+      expect(window.title, 'Download progress');
+      expect(window.isResizable, isFalse);
       expect(
         linuxSizes,
         defaultTargetPlatform == TargetPlatform.linux
@@ -98,16 +70,9 @@ void main() {
               ]
             : isEmpty,
       );
-      expect(arguments('setMaximizable').single, {'isMaximizable': false});
-      expect(
-        arguments('setHasShadow'),
-        defaultTargetPlatform == TargetPlatform.linux
-            ? isEmpty
-            : [
-                {'hasShadow': true},
-              ],
-      );
-      expect(calls.map((call) => call.method), containsAllInOrder(['setMaximizable', 'show', 'focus']));
+      expect(window.calls.where((call) => call.startsWith('isMaximizable=')), ['isMaximizable=false']);
+      expect(window.hasShadow, defaultTargetPlatform != TargetPlatform.linux);
+      expect(window.calls, containsAllInOrder(['isMaximizable=false', 'show', 'focus']));
     },
     variant: TargetPlatformVariant({TargetPlatform.linux, TargetPlatform.windows, TargetPlatform.macOS}),
   );
@@ -138,21 +103,14 @@ void main() {
     if (onClose != null) {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(linuxProgress, (_) async => null);
       addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(linuxProgress, null));
-      const channel = MethodChannel('window_manager');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'close') onClose();
-        return switch (call.method) {
-          'isFullScreen' || 'isMaximized' => false,
-          'getBounds' => {'x': 0.0, 'y': 0.0, 'width': size.width, 'height': size.height},
-          _ => null,
-        };
-      });
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      FakeWindow.install()
+        ..frame = Offset.zero & size
+        ..onClose = onClose;
     }
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: ShadcnApp(
+        child: MaterialShadcnApp(
           theme: dark ? AppTheme.dark() : AppTheme.light(),
           materialTheme: dark ? AppTheme.materialDark() : AppTheme.materialLight(),
           locale: const Locale('en'),
@@ -349,75 +307,44 @@ void main() {
     testWidgets(
       '$connectionCount connections fit the work area at width $width with $roomBelow below the compact window',
       (tester) async {
-        const windowChannel = MethodChannel('window_manager');
-        const screenChannel = MethodChannel('dev.leanflutter.plugins/screen_retriever');
+        final window = FakeWindow.install();
         final messenger = tester.binding.defaultBinaryMessenger;
         const screenBottom = 900.0;
         final initialHeight = AppDesignTokens.downloadProgressWindowSize.height;
         final left = roomBelow == 235.0 ? 880.0 : 80.0;
-        var bounds = Rect.fromLTWH(left, screenBottom - initialHeight - roomBelow, width, initialHeight);
+        window.frame = Rect.fromLTWH(left, screenBottom - initialHeight - roomBelow, width, initialHeight);
+        // AppKit may report a non-resizable progress window as zoomed.
+        window.maximized = defaultTargetPlatform == TargetPlatform.macOS;
         var displayQueries = 0;
-        var maximizeQueries = 0;
         final resizes = <Rect>[];
-        void resize(Map args) {
-          final position = Offset(args['x'] as double? ?? bounds.left, args['y'] as double? ?? bounds.top);
-          final size = Size((args['width'] as num).toDouble(), (args['height'] as num).toDouble());
-          final next = position & size;
+        void resize(Rect next) {
           if (next != resizes.lastOrNull) resizes.add(next);
-          bounds = next;
-          tester.view.physicalSize = size;
+          window.frame = next;
+          tester.view.physicalSize = next.size;
         }
 
+        window.onResize = (next) {
+          expect(defaultTargetPlatform, isNot(TargetPlatform.linux));
+          resize(next);
+        };
         messenger.setMockMethodCallHandler(linuxProgress, (call) async {
           expect(defaultTargetPlatform, TargetPlatform.linux);
           expect(call.method, 'setSize');
-          resize(call.arguments as Map);
+          final args = call.arguments as Map;
+          resize(window.frame.topLeft & Size((args['width'] as num).toDouble(), (args['height'] as num).toDouble()));
           return null;
         });
-        messenger.setMockMethodCallHandler(windowChannel, (call) async {
-          switch (call.method) {
-            case 'isMaximized':
-              maximizeQueries++;
-              // AppKit can report a non-resizable progress window as zoomed.
-              return defaultTargetPlatform == TargetPlatform.macOS;
-            case 'isFullScreen':
-              return false;
-            case 'getBounds':
-              return {'x': bounds.left, 'y': bounds.top, 'width': bounds.width, 'height': bounds.height};
-            case 'setBounds':
-              final args = call.arguments as Map;
-              if (defaultTargetPlatform == TargetPlatform.linux) {
-                expect(args.containsKey('width'), isFalse);
-                bounds = Offset(args['x'] as double, args['y'] as double) & bounds.size;
-              } else {
-                resize(args);
-              }
-              return null;
-          }
-          throw MissingPluginException(call.method);
-        });
-        messenger.setMockMethodCallHandler(screenChannel, (call) async {
-          expect(call.method, 'getAllDisplays');
+        final previous = displayWorkAreas;
+        displayWorkAreas = () {
           displayQueries++;
-          return {
-            'displays': [
-              for (final (id, x, bottom) in [
-                ('primary', 0.0, left < 800.0 ? screenBottom : 1040.0),
-                ('secondary', 800.0, left >= 800.0 ? screenBottom : 1040.0),
-              ])
-                {
-                  'id': id,
-                  'size': {'width': 800.0, 'height': bottom + 40.0},
-                  'visibleSize': {'width': 800.0, 'height': bottom - 20.0},
-                  'visiblePosition': {'dx': x, 'dy': 20.0},
-                },
-            ],
-          };
-        });
+          return [
+            Rect.fromLTRB(0, 20, 800, left < 800.0 ? screenBottom : 1040),
+            Rect.fromLTRB(800, 20, 1600, left >= 800.0 ? screenBottom : 1040),
+          ];
+        };
         addTearDown(() {
           messenger.setMockMethodCallHandler(linuxProgress, null);
-          messenger.setMockMethodCallHandler(windowChannel, null);
-          messenger.setMockMethodCallHandler(screenChannel, null);
+          displayWorkAreas = previous;
         });
 
         final stats = HttpTaskStats(
@@ -426,10 +353,10 @@ void main() {
             const HttpConnectionStats(downloaded: 2, total: 5, completed: false, failed: false, retryTimes: 0),
           ),
         );
-        final tasks = await mount(tester, size: bounds.size, stats: stats);
+        final tasks = await mount(tester, size: window.frame.size, stats: stats);
         await tester.pump();
-        bounds = bounds.translate(0, screenBottom - roomBelow - bounds.bottom);
-        final compact = bounds;
+        window.frame = window.frame.translate(0, screenBottom - roomBelow - window.frame.bottom);
+        final compact = window.frame;
         resizes.clear();
         final details = find.byKey(const ValueKey('download-progress-details'));
         final pause = find.byKey(const ValueKey('download-progress-pause'));
@@ -446,7 +373,7 @@ void main() {
           final nameScroll = find.descendant(of: nameRow, matching: find.byType(Scrollable));
           final namePosition = tester.state<ScrollableState>(nameScroll).position;
           expect(tester.getSize(name).height, tester.getSize(find.text('1 MB / 4 MB')).height);
-          expect(bounds, compact);
+          expect(window.frame, compact);
           expect(namePosition.maxScrollExtent, greaterThan(0));
           await tester.dragFrom(tester.getCenter(nameScroll), const Offset(-140, 0), kind: PointerDeviceKind.mouse);
           await tester.pump(const Duration(milliseconds: 300));
@@ -459,13 +386,13 @@ void main() {
           final fieldViewport = tester.getRect(fields);
           expect(tester.getRect(bar).top, greaterThan(fieldViewport.bottom));
           expect(tester.getRect(bar).bottom, lessThan(tester.getRect(details).top));
-          expect(bounds.topLeft, compact.topLeft);
-          expect(bounds.bottom, lessThanOrEqualTo(screenBottom));
+          expect(window.frame.topLeft, compact.topLeft);
+          expect(window.frame.bottom, lessThanOrEqualTo(screenBottom));
           expect(tester.getRect(find.text('30 seconds remaining')).bottom, lessThanOrEqualTo(fieldViewport.bottom));
           tasks.emit(TaskStatus.downloading);
           await tester.pump();
           await tester.pump();
-          expect(bounds, compact);
+          expect(window.frame, compact);
           resizes.clear();
         }
         expect(tester.getCenter(pause).dx, greaterThan(tester.getCenter(details).dx));
@@ -481,7 +408,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump();
-        final expanded = bounds;
+        final expanded = window.frame;
         expect(find.byType(TaskStatisticsTab), findsOneWidget);
         expect(expanded.topLeft, compact.topLeft.translate(0, -upwardShift));
         expect(expanded.width, compact.width);
@@ -511,7 +438,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         expect(resizes, [expanded, expanded.topLeft & compact.size]);
-        expect(maximizeQueries, defaultTargetPlatform == TargetPlatform.macOS ? 0 : greaterThan(0));
+        expect(window.maximizeQueries, defaultTargetPlatform == TargetPlatform.macOS ? 0 : greaterThan(0));
         expect(displayQueries, greaterThanOrEqualTo(2));
         expect(find.byType(TaskStatisticsTab), findsNothing);
         expect(tester.takeException(), isNull);

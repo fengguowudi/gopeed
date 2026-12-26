@@ -10,6 +10,7 @@ import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_text_field.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 import '../../../../support/context_menu_event.dart';
 
@@ -163,7 +164,7 @@ shad.MenuButton _button(WidgetTester tester, String name) {
 }
 
 Widget _host(Map<String, int> calls, {bool showTasks = true}) {
-  return shad.ShadcnApp(
+  return MaterialShadcnApp(
     disableBrowserContextMenu: false,
     theme: AppTheme.light().copyWith(platform: () => TargetPlatform.windows),
     materialTheme: AppTheme.materialLight(),

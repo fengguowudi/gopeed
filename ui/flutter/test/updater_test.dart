@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gopeed/features/settings/presentation/widgets/app_update_dialog.dart';
@@ -9,6 +9,7 @@ import 'package:gopeed/util/updater.dart';
 import 'package:gopeed/core/network/candidate_download.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.localeTestValue = const Locale('en');
@@ -82,7 +83,7 @@ void main() {
       releaseUrl: 'https://example.com/release',
     );
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: Builder(
@@ -126,7 +127,7 @@ void main() {
       });
       var attempts = 0;
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Builder(
@@ -162,7 +163,7 @@ void main() {
 
   testWidgets('release notes keep the last line above the fade when scrolled to the end', (tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.dark(),
         materialTheme: AppTheme.materialDark(),
         home: Center(

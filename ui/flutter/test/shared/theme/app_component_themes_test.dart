@@ -5,13 +5,14 @@ import 'package:gopeed/shared/theme/app_design_tokens.dart';
 import 'package:gopeed/shared/theme/app_palette.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   testWidgets('provides the standard text field appearance', (tester) async {
     late shad.TextFieldTheme textFieldTheme;
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(
@@ -35,7 +36,7 @@ void main() {
     late shad.CheckboxTheme checkboxTheme;
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(
@@ -57,7 +58,7 @@ void main() {
     late shad.CheckboxTheme checkboxTheme;
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.dark(),
         materialTheme: AppTheme.materialDark(),
         home: AppComponentThemes(
@@ -80,7 +81,7 @@ void main() {
     late BuildContext themedContext;
 
     await tester.pumpWidget(
-      shad.ShadcnApp(
+      MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(

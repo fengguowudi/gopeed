@@ -5,6 +5,7 @@ import 'package:gopeed/features/tasks/presentation/widgets/create_task_advanced_
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final width in [360.0, 768.0, 1024.0]) {
@@ -15,7 +16,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       var expanded = false;
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(

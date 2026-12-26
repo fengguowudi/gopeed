@@ -33,10 +33,11 @@ import 'package:gopeed/features/tasks/application/tasks_controller.dart';
 import 'package:gopeed/features/tasks/presentation/pages/create_task_window_page.dart';
 import 'package:gopeed/shared/widgets/app_text_field.dart';
 
+import '../../support/fake_window.dart';
 void main() {
   const windowChannel = MethodChannel('mixin.one/desktop_multi_window');
   const channels = MethodChannel('mixin.one/desktop_multi_window/channels');
-  const windowManagerChannel = MethodChannel('window_manager');
+  late FakeWindow window;
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -44,19 +45,12 @@ void main() {
     binding.platformDispatcher.localesTestValue = const [Locale('en')];
     messenger.setMockMethodCallHandler(windowChannel, (_) async => throw PlatformException(code: 'unavailable'));
     messenger.setMockMethodCallHandler(channels, (_) async => null);
-    messenger.setMockMethodCallHandler(
-      windowManagerChannel,
-      (call) async => switch (call.method) {
-        'isMinimized' || 'isMaximized' => false,
-        _ => null,
-      },
-    );
+    window = FakeWindow.install();
   });
   tearDown(() async {
     await AppWindowCapabilityHost.instance.stop();
     messenger.setMockMethodCallHandler(windowChannel, null);
     messenger.setMockMethodCallHandler(channels, null);
-    messenger.setMockMethodCallHandler(windowManagerChannel, null);
     binding.platformDispatcher.clearLocalesTestValue();
   });
 
@@ -133,18 +127,11 @@ void main() {
     'Linux opens captured downloads in the main window and closes replaced panels',
     (tester) async {
       final nativeCalls = <String>[];
-      final windowCalls = <String>[];
+      final windowCalls = window.calls;
       final closedPanels = <String>[];
       messenger.setMockMethodCallHandler(windowChannel, (call) async {
         nativeCalls.add(call.method);
         throw PlatformException(code: 'unavailable');
-      });
-      messenger.setMockMethodCallHandler(windowManagerChannel, (call) async {
-        windowCalls.add(call.method);
-        return switch (call.method) {
-          'isMinimized' || 'isMaximized' => false,
-          _ => null,
-        };
       });
       final registry = CapabilityRegistry(createAppCapabilityCodecs())
         ..bind(GopeedMethods.getConfig, (_) => DownloaderConfig(downloadDir: '/downloads'))
@@ -185,11 +172,7 @@ void main() {
     (tester) async {
       await mount(tester);
       final home = tester.state(find.byType(HomePage));
-      final windowCalls = <String>[];
-      messenger.setMockMethodCallHandler(windowManagerChannel, (call) async {
-        windowCalls.add(call.method);
-        return null;
-      });
+      final windowCalls = window.calls..clear();
       expect(await AppRouter.openDownloadProgress('missing'), isFalse);
       await tester.pumpAndSettle();
       expect(windowCalls, isEmpty);

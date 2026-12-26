@@ -6,7 +6,7 @@ import 'package:gopeed/app/router/mobile_exit_guard.dart';
 import 'package:gopeed/shared/navigation/app_exit_confirmation_controller.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_toast.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   late List<MethodCall> exits;
@@ -51,7 +51,7 @@ void main() {
 
   Future<void> mount(WidgetTester tester) async {
     await tester.pumpWidget(
-      shad.ShadcnApp.router(theme: AppTheme.dark(), materialTheme: AppTheme.materialDark(), routerConfig: router),
+      MaterialShadcnApp.router(theme: AppTheme.dark(), materialTheme: AppTheme.materialDark(), routerConfig: router),
     );
     await tester.pumpAndSettle();
   }

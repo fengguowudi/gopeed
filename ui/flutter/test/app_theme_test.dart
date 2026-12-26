@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gopeed/shared/theme/app_palette.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/detail/app_detail_surface_desktop.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   test('Android themes use platform fonts', () {
@@ -49,7 +49,7 @@ void main() {
     Future<BoxDecoration> pumpDrawer({required bool light}) async {
       final palette = light ? AppPalette.light : AppPalette.dark;
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: light ? AppTheme.light() : AppTheme.dark(),
           materialTheme: light ? AppTheme.materialLight() : AppTheme.materialDark(),
           home: SizedBox.expand(

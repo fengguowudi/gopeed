@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart' show IconData;
 
 /// Space between the transferred bytes, which start the line, and the group on

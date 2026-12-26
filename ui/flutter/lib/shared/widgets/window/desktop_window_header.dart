@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
-import 'package:flutter/material.dart' show Colors;
+import 'package:material_ui/material_ui.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../../core/window/app_window_bootstrap.dart';
 import '../../../core/window/app_window_chrome.dart';
 import '../../theme/app_design_tokens.dart';
 import '../../theme/app_palette.dart';
@@ -52,10 +53,10 @@ class DesktopWindowHeader extends StatelessWidget {
         children: [
           Expanded(
             child: maximizable
-                ? DragToMoveArea(child: caption)
+                ? DragToMoveArea(window: AppWindowBootstrap.window, child: caption)
                 : GestureDetector(
                     behavior: HitTestBehavior.translucent,
-                    onPanStart: (_) => windowManager.startDragging(),
+                    onPanStart: (_) => AppWindowBootstrap.window.startDragging(),
                     child: caption,
                   ),
           ),
@@ -75,35 +76,29 @@ class WindowCaptionControls extends StatefulWidget {
   State<WindowCaptionControls> createState() => _WindowCaptionControlsState();
 }
 
-class _WindowCaptionControlsState extends State<WindowCaptionControls> with WindowListener {
+class _WindowCaptionControlsState extends State<WindowCaptionControls> {
   static const double _captionGlyphSize = 20;
+  final _window = AppWindowBootstrap.window;
+  ListenerId? _listener;
   bool _isMaximized = false;
 
   @override
   void initState() {
     super.initState();
-    windowManager.addListener(this);
-    _refreshState();
+    if (!widget.maximizable) return;
+    _isMaximized = _window.isMaximized;
+    _listener = _window.addListener((event) {
+      if (event.windowId != _window.id || !mounted) return;
+      if (event is WindowMaximizedEvent || event is WindowRestoredEvent) {
+        setState(() => _isMaximized = _window.isMaximized);
+      }
+    });
   }
 
   @override
   void dispose() {
-    windowManager.removeListener(this);
+    if (_listener != null) _window.removeListener(_listener!);
     super.dispose();
-  }
-
-  @override
-  void onWindowMaximize() => _refreshState();
-
-  @override
-  void onWindowUnmaximize() => _refreshState();
-
-  Future<void> _refreshState() async {
-    if (!widget.maximizable) return;
-    final value = await windowManager.isMaximized();
-    if (mounted) {
-      setState(() => _isMaximized = value);
-    }
   }
 
   @override
@@ -128,7 +123,7 @@ class _WindowCaptionControlsState extends State<WindowCaptionControls> with Wind
           background: isLinux ? const Color(0x0DFFFFFF) : Colors.transparent,
           hoverBackground: isLinux ? const Color(0x1AE95420) : palette.captionButtonHover,
           hoverForeground: textColor,
-          onPressed: windowManager.minimize,
+          onPressed: _window.minimize,
         ),
         SizedBox(width: isLinux ? 8 : 4),
         _CaptionControlButton(
@@ -139,7 +134,7 @@ class _WindowCaptionControlsState extends State<WindowCaptionControls> with Wind
           background: isLinux ? const Color(0x0DFFFFFF) : Colors.transparent,
           hoverBackground: isLinux ? const Color(0x1AE95420) : palette.captionButtonHover,
           hoverForeground: textColor,
-          onPressed: !widget.maximizable ? null : (_isMaximized ? windowManager.unmaximize : windowManager.maximize),
+          onPressed: !widget.maximizable ? null : (_isMaximized ? _window.unmaximize : _window.maximize),
         ),
         SizedBox(width: isLinux ? 8 : 4),
         _CaptionControlButton(
@@ -150,7 +145,7 @@ class _WindowCaptionControlsState extends State<WindowCaptionControls> with Wind
           radius: isLinux ? 999 : 4,
           hoverBackground: isLinux ? const Color(0xFFE95420) : const Color(0xFFE81123),
           hoverForeground: const Color(0xFFFFFFFF),
-          onPressed: windowManager.close,
+          onPressed: _window.close,
         ),
       ],
     );

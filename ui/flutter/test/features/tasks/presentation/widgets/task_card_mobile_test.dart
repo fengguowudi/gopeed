@@ -7,6 +7,7 @@ import 'package:gopeed/features/tasks/presentation/widgets/task_card/task_card_m
 import 'package:gopeed/shared/theme/app_component_themes.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   testWidgets('a finished task on mobile opens the file instead of revealing it', (tester) async {
@@ -53,7 +54,7 @@ Future<void> _pump(
 }) async {
   debugDefaultTargetPlatformOverride = platform;
   await tester.pumpWidget(
-    shad.ShadcnApp(
+    MaterialShadcnApp(
       theme: AppTheme.light(),
       materialTheme: AppTheme.materialLight(),
       home: shad.Scaffold(

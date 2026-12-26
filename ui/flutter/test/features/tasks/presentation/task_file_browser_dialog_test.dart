@@ -10,7 +10,8 @@ import 'package:gopeed/features/tasks/presentation/widgets/task_file_browser_dia
 import 'package:gopeed/features/tasks/presentation/widgets/task_card/task_card.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
-import 'package:flutter/material.dart' show Icons;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
+import 'package:material_ui/material_ui.dart' show Icons;
 
 api.Task raw(
   String id, {
@@ -67,7 +68,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [tasksControllerProvider.overrideWith(UpdatingTasks.new)],
-            child: shad.ShadcnApp(
+            child: MaterialShadcnApp(
               theme: AppTheme.light(),
               materialTheme: AppTheme.materialLight(),
               home: const HomePage(),
@@ -104,7 +105,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tasksControllerProvider.overrideWith(() => controller = UpdatingTasks())],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Consumer(
@@ -139,7 +140,7 @@ void main() {
       ]).single;
       expect(record.canResume, isTrue);
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: Center(

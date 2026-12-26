@@ -1,6 +1,6 @@
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
-import 'package:window_manager/window_manager.dart';
+import 'app_window_bootstrap.dart';
 
 import '../../util/log_util.dart';
 import '../capabilities/app_capabilities.dart';
@@ -51,8 +51,7 @@ class AppWindowLauncher {
   static Future<void> _showMainWindow() async {
     // Browser, tray, and deep-link requests can arrive while the window is hidden.
     try {
-      await windowManager.show();
-      await windowManager.focus();
+      AppWindowBootstrap.showMainWindow();
     } catch (_) {}
   }
 }

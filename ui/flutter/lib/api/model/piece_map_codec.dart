@@ -14,8 +14,8 @@ class TaskPieceMap {
     required this.pieceCount,
     required this.pieceSize,
     required this.completedPieces,
-    required Uint8List data,
-  }) : _data = data;
+    required this._data,
+  });
 
   static const supportedEncoding = 'bitset-v1';
 

@@ -1,5 +1,5 @@
 import 'package:path/path.dart' as path;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gopeed/api/api.dart' as api_client;
@@ -8,7 +8,7 @@ import 'package:gopeed/core/network/gopeed/gopeed_transport.dart';
 import 'package:gopeed/features/tasks/domain/task_record.dart';
 import 'package:gopeed/features/tasks/presentation/widgets/task_file_manager.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 import 'package:flutter/services.dart';
 
 class _Transport implements GopeedTransport {
@@ -68,7 +68,7 @@ void main() {
           : path.join(memberRoot, 'episode #2?.txt');
       expect(group.files.single.localPath, expected);
       await tester.pumpWidget(
-        shad.ShadcnApp(
+        MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: TaskFileManagerView(task: group, webActions: false, desktopActions: false),
@@ -109,7 +109,7 @@ void main() {
           final dir = windows ? r'C:\Downloads\folder\nested' : '/downloads/folder/nested';
           final group = taskRecordsFromApi([fixture('child #1', directory: dir, folder: folder)]).single;
           await tester.pumpWidget(
-            shad.ShadcnApp(
+            MaterialShadcnApp(
               theme: AppTheme.light(),
               materialTheme: AppTheme.materialLight(),
               home: TaskFileManagerView(task: group, webActions: true, desktopActions: false),

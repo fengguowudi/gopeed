@@ -8,6 +8,7 @@ import 'package:gopeed/features/extensions/presentation/widgets/extension_settin
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/widgets/app_primary_button.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final width in [320.0, 768.0, 1024.0]) {
@@ -70,7 +71,7 @@ void main() {
         Map<String, dynamic>? submitted;
         Future<void> open(Extension data) async {
           await tester.pumpWidget(
-            shad.ShadcnApp(
+            MaterialShadcnApp(
               theme: AppTheme.light(),
               materialTheme: AppTheme.materialLight(),
               home: shad.Scaffold(

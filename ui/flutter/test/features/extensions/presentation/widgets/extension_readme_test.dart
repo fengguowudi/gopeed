@@ -11,7 +11,7 @@ import 'package:gopeed/features/extensions/presentation/pages/extension_details_
 import 'package:gopeed/features/extensions/presentation/widgets/extension_detail_view.dart';
 import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:path/path.dart' as path;
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
 void main() {
   for (final mobile in [false, true]) {
@@ -92,7 +92,7 @@ Future<void> _pumpDetails(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [extensionsControllerProvider.overrideWith(() => controller)],
-      child: shad.ShadcnApp(
+      child: MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: mobile

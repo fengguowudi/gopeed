@@ -1,10 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -33,7 +32,9 @@ import 'package:gopeed/shared/widgets/app_loading_button.dart';
 import 'package:gopeed/shared/widgets/app_tooltip.dart';
 import 'package:gopeed/l10n/app_localizations.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
+import 'package:shadcn_flutter_material/shadcn_flutter_material.dart' show MaterialShadcnApp;
 
+import '../../../support/fake_window.dart';
 void main() {
   testWidgets('regular download keeps the resolved extension for a rename entered before preview', (tester) async {
     CreateTaskBatch? submitted;
@@ -110,7 +111,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry)))],
-        child: shad.ShadcnApp.router(
+        child: MaterialShadcnApp.router(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           routerConfig: router,
@@ -140,14 +141,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final events = <String>[];
-      const channel = MethodChannel('window_manager');
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        events.add(call.method);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final events = FakeWindow.install().calls;
       final config = DownloaderConfig(downloadDir: '/downloads')..extra.defaultDirectDownload = true;
       final registry = CapabilityRegistry(createAppCapabilityCodecs())
         ..bind(GopeedMethods.getConfig, (_) => config)
@@ -164,7 +158,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry)))],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: AppComponentThemes(
@@ -235,7 +229,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: shad.ShadcnApp.router(
+          child: MaterialShadcnApp.router(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             routerConfig: router,
@@ -311,7 +305,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: shad.ShadcnApp.router(
+          child: MaterialShadcnApp.router(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             routerConfig: router,
@@ -369,7 +363,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-          child: shad.ShadcnApp(
+          child: MaterialShadcnApp(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -513,7 +507,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp.router(
+        child: MaterialShadcnApp.router(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           builder: (context, child) => AppComponentThemes(child: child ?? const SizedBox.shrink()),
@@ -583,7 +577,7 @@ void main() {
     expect(rememberStyle.color, directStyle.color);
     expect(rememberStyle.fontSize, directStyle.fontSize);
     expect(rememberStyle.fontWeight, directStyle.fontWeight);
-    expect(tester.widget<shad.Checkbox>(rememberDirectory).size, isNull);
+    expect(tester.widget<shad.Checkbox>(rememberDirectory).theme?.size, isNull);
     expect(tester.getSize(rememberDirectory), const Size.square(AppDesignTokens.checkboxSize));
     expect(tester.getCenter(rememberDirectory).dx, closeTo(tester.getCenter(directDownloadCheckbox).dx, 0.5));
     final rememberDirectoryText = tester.widget<Text>(rememberDirectoryLabel);
@@ -716,7 +710,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -784,7 +778,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1007,7 +1001,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: shad.ShadcnApp.router(
+          child: MaterialShadcnApp.router(
             theme: AppTheme.light(),
             materialTheme: AppTheme.materialLight(),
             routerConfig: router,
@@ -1107,7 +1101,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: shad.ShadcnApp.router(
+        child: MaterialShadcnApp.router(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
@@ -1268,7 +1262,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: shad.ShadcnApp.router(
+        child: MaterialShadcnApp.router(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
@@ -1319,7 +1313,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry)))],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
@@ -1476,7 +1470,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1568,7 +1562,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1626,7 +1620,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1700,7 +1694,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1747,7 +1741,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1803,7 +1797,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-        child: shad.ShadcnApp(
+        child: MaterialShadcnApp(
           theme: AppTheme.light(),
           materialTheme: AppTheme.materialLight(),
           home: AppComponentThemes(child: const CreateTaskWindowPage()),
@@ -1859,7 +1853,7 @@ Future<void> _pumpCreateRoute(WidgetTester tester, CapabilityRegistry registry, 
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appCapabilitiesProvider.overrideWithValue(AppCapabilities(LocalCapabilityInvoker(registry)))],
-      child: shad.ShadcnApp.router(
+      child: MaterialShadcnApp.router(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         builder: (context, child) => AppComponentThemes(child: child ?? const SizedBox.shrink()),
@@ -2100,7 +2094,7 @@ Future<AppPalette> _pumpCreateTaskForSubmit(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-      child: shad.ShadcnApp.router(
+      child: MaterialShadcnApp.router(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         builder: (context, child) => AppComponentThemes(child: child ?? const SizedBox.shrink()),
@@ -2148,7 +2142,7 @@ Future<AppPalette> _pumpCreateTaskWithCategories(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appCapabilitiesProvider.overrideWithValue(capabilities)],
-      child: shad.ShadcnApp(
+      child: MaterialShadcnApp(
         theme: AppTheme.light(),
         materialTheme: AppTheme.materialLight(),
         home: AppComponentThemes(

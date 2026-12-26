@@ -31,7 +31,11 @@ class SettingMultiSelect extends StatelessWidget {
         constraints: BoxConstraints.tightFor(width: bounds.maxWidth),
         padding: const EdgeInsets.symmetric(horizontal: AppDesignTokens.space8, vertical: AppDesignTokens.space4),
         popupConstraints: BoxConstraints(maxHeight: 256, maxWidth: bounds.maxWidth.clamp(184.0, double.infinity)),
-        popupWidthConstraint: PopoverConstraint.anchorMinSize,
+        overlayConfiguration: const PopoverConfiguration(
+          alignment: Alignment.topCenter,
+          widthConstraint: PopoverConstraint.anchorMinSize,
+          offset: Offset(0, 4),
+        ),
         canUnselect: true,
         autoClosePopover: false,
         itemBuilder: (context, selected) =>
