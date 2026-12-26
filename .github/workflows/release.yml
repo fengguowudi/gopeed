@@ -511,6 +511,10 @@ jobs:
           dependency_overrides:
             flutter_app_packager:
               path: ../flutter_app_packager
+            # Flutter 3.50 reserves FLUTTER_BUILD_*; use --build-name and --build-number.
+            flutter_app_builder: 0.6.3
+            # Keep the executor API used by the pinned distributor and packager.
+            shell_executor: 0.1.6
             # 3.4.10 references typed-data views removed in Dart 3.5.
             archive: 3.6.1
           EOF

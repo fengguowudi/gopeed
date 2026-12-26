@@ -16,6 +16,7 @@ import 'package:gopeed/core/capabilities/capability_rpc.dart';
 import 'package:gopeed/core/capabilities/storage_capability.dart';
 import 'package:gopeed/core/utils/file_explorer.dart';
 import 'package:gopeed/core/window/app_window_bootstrap.dart';
+import 'package:gopeed/core/window/app_window_bounds.dart';
 import 'package:gopeed/core/window/app_window_payload.dart';
 import 'package:gopeed/features/tasks/application/tasks_controller.dart';
 import 'package:gopeed/features/tasks/application/task_stats_provider.dart';
@@ -31,10 +32,22 @@ import 'package:gopeed/shared/theme/app_theme.dart';
 import 'package:gopeed/shared/theme/app_design_tokens.dart';
 
 import '../../../support/fake_window.dart';
-import 'package:gopeed/core/window/app_window_bounds.dart';
 
 void main() {
   const linuxProgress = MethodChannel('gopeed/progress_window');
+  late FakeWindow window;
+
+  setUp(() {
+    // Even close-only tests resize the window. Never query a real GTK display in widget tests.
+    window = FakeWindow.install();
+    final previous = displayWorkAreas;
+    displayWorkAreas = () => const [Rect.fromLTWH(0, 0, 1920, 1080)];
+    addTearDown(() => displayWorkAreas = previous);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(linuxProgress, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(linuxProgress, null));
+  });
+
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final font = FontLoader('packages/shadcn_flutter/GeistSans');
@@ -47,7 +60,6 @@ void main() {
   testWidgets(
     'the native progress window disables resizing and skips unsupported shadows',
     (tester) async {
-      final window = FakeWindow.install();
       final messenger = tester.binding.defaultBinaryMessenger;
       final linuxSizes = <dynamic>[];
       messenger.setMockMethodCallHandler(linuxProgress, (call) async {
@@ -55,7 +67,6 @@ void main() {
         linuxSizes.add(call.arguments);
         return null;
       });
-      addTearDown(() => messenger.setMockMethodCallHandler(linuxProgress, null));
 
       await AppWindowBootstrap.setupSubWindow(AppWindowType.downloadProgress, localeConfig: 'en');
       await tester.pumpWidget(const SizedBox());
@@ -100,13 +111,9 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    if (onClose != null) {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(linuxProgress, (_) async => null);
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(linuxProgress, null));
-      FakeWindow.install()
-        ..frame = Offset.zero & size
-        ..onClose = onClose;
-    }
+    window
+      ..frame = window.frame.topLeft & size
+      ..onClose = onClose;
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -307,7 +314,6 @@ void main() {
     testWidgets(
       '$connectionCount connections fit the work area at width $width with $roomBelow below the compact window',
       (tester) async {
-        final window = FakeWindow.install();
         final messenger = tester.binding.defaultBinaryMessenger;
         const screenBottom = 900.0;
         final initialHeight = AppDesignTokens.downloadProgressWindowSize.height;
@@ -334,7 +340,6 @@ void main() {
           resize(window.frame.topLeft & Size((args['width'] as num).toDouble(), (args['height'] as num).toDouble()));
           return null;
         });
-        final previous = displayWorkAreas;
         displayWorkAreas = () {
           displayQueries++;
           return [
@@ -342,10 +347,6 @@ void main() {
             Rect.fromLTRB(800, 20, 1600, left >= 800.0 ? screenBottom : 1040),
           ];
         };
-        addTearDown(() {
-          messenger.setMockMethodCallHandler(linuxProgress, null);
-          displayWorkAreas = previous;
-        });
 
         final stats = HttpTaskStats(
           connections: List.filled(
